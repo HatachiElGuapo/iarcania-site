@@ -63,20 +63,3 @@ export async function registerIncome(formData: FormData) {
 
   revalidatePath("/dashboard/dinero/presupuesto");
 }
-
-// Ajuste manual del gasto corrido del mes de una categoría.
-export async function updateCategorySpent(formData: FormData) {
-  const userId = await requireUserId();
-  const categoryId = String(formData.get("categoryId") || "");
-  const newAmount = Number(formData.get("newAmount"));
-
-  if (!categoryId) throw new Error("Falta la categoría");
-  if (Number.isNaN(newAmount) || newAmount < 0) throw new Error("Monto inválido");
-
-  await db
-    .update(budgetCategories)
-    .set({ currentMonthSpent: newAmount })
-    .where(and(eq(budgetCategories.id, categoryId), eq(budgetCategories.userId, userId)));
-
-  revalidatePath("/dashboard/dinero/presupuesto");
-}

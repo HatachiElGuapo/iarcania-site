@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
-import { financialAccounts } from "./dinero";
+import { financialAccounts, expenses } from "./dinero";
 
 // Definición recurrente mensual de una factura.
 export const bills = pgTable(
@@ -65,6 +65,10 @@ export const billPayments = pgTable(
     accountId: uuid("account_id").references(() => financialAccounts.id, {
       onDelete: "set null",
     }),
+    // Gasto espejo creado junto con este pago (ver payBill). Permite
+    // encontrarlo y mantenerlo sincronizado (o borrarlo) al editar/eliminar
+    // el pago, sin dejar duplicados en Gastos.
+    expenseId: uuid("expense_id").references(() => expenses.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

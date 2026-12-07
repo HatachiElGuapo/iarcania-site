@@ -193,3 +193,32 @@ export const personalDebts = pgTable(
     userIdx: index("personal_debts_user_idx").on(t.userId),
   }),
 );
+
+// Historial de abonos de una deuda personal. Separado de `expenses`: un
+// abono reduce `personal_debts.remaining_amount` directamente, no crea un
+// gasto espejo (a diferencia de los pagos de factura).
+export const debtPayments = pgTable(
+  "debt_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    debtId: uuid("debt_id")
+      .notNull()
+      .references(() => personalDebts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    amount: numeric("amount", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    date: date("date").notNull(),
+    accountId: uuid("account_id").references(() => financialAccounts.id, {
+      onDelete: "set null",
+    }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => ({
+    debtDateIdx: index("debt_payments_debt_date_idx").on(t.debtId, t.date),
+    userIdx: index("debt_payments_user_idx").on(t.userId),
+  }),
+);

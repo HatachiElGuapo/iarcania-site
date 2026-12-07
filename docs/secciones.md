@@ -245,19 +245,40 @@ fecha de grabación.
 ## Negocio
 
 ### Dinero — `/dashboard/dinero` 💰
-Contenedor. `/dashboard/dinero` redirige a `/dashboard/dinero/cuentas`. Seis
+Contenedor. `/dashboard/dinero` redirige a `/dashboard/dinero/cuentas`. Ocho
 sub-rutas reales:
 
 - **`/dinero/cuentas`** — saldos por cuenta/tarjeta + registrar movimiento.
   Tablas: `dinero.financial_accounts`. Escritura (`dinero/actions.ts`):
   `createAccount`, `recordMovement`.
-- **`/dinero/gastos`** — ledger de gastos e ingresos del mes.
+- **`/dinero/gastos`** — ledger de gastos e ingresos, con selector de mes
+  (`?month=YYYY-MM`, helpers `monthRangeISO`/`shiftMonthISO` en
+  `lib/date/bogota.ts`) y edición/eliminación de cada movimiento (al editar o
+  eliminar se recalcula el saldo de la cuenta asociada, si tenía).
   Tablas: `dinero.financial_accounts`, `dinero.expenses`, `dinero.income`.
-  Escritura (`dinero/actions.ts`): `recordMovement`, `deleteExpense`, `deleteIncome`.
+  Escritura (`dinero/actions.ts`): `recordMovement`, `updateExpense`, `updateIncome`, `deleteExpense`, `deleteIncome`.
 - **`/dinero/facturas`** — facturas recurrentes y su pago (el pago escribe
-  bill_payments + expenses + saldo en una transacción).
+  bill_payments + expenses + saldo en una transacción; `bill_payments.expense_id`
+  enlaza el pago con su gasto espejo para poder editarlos/borrarlos juntos sin
+  duplicar). Selector de mes para ver "pagada/pendiente" y el historial de
+  pagos de meses anteriores. Permite editar/archivar/eliminar la factura.
   Tablas: `facturas.bills`, `facturas.bill_payments`, `dinero.expenses`, `dinero.financial_accounts`.
-  Escritura (`dinero/facturas/actions.ts`): `createBill`, `payBill`.
+  Escritura (`dinero/facturas/actions.ts`): `createBill`, `updateBill`, `archiveBill`, `deleteBill`, `payBill`, `updateBillPayment`, `deleteBillPayment`.
+- **`/dinero/deudas`** — deudas personales con historial de abonos
+  (`dinero.debt_payments`, tabla nueva), edición/eliminación de cada abono
+  (recalcula `remaining_amount` y el saldo de cuenta si el abono tenía
+  cuenta), edición de la deuda y botón "Marcar como pagada".
+  Tablas: `dinero.personal_debts`, `dinero.debt_payments`, `dinero.financial_accounts`.
+  Escritura (`dinero/deudas/actions.ts`): `createDebt`, `updateDebt`, `markDebtPaid`, `deleteDebt`, `makePayment`, `updateDebtPayment`, `deleteDebtPayment`.
+- **`/dinero/presupuesto`** — semáforo por categoría con selector de mes; el
+  "gasto del mes" de cada categoría sale de `dinero.expenses` +
+  `facturas.bill_payments` (vía `bills.category`) del mes seleccionado,
+  agrupado por nombre de categoría (match case-insensitive), no de
+  `budget_categories.current_month_spent` (ese campo sigue existiendo solo
+  para la lógica interna de reparto de `registerIncome`, ya no se muestra ni
+  se ajusta manualmente).
+  Tablas: `dinero.income`, `dinero.expenses`, `dinero.budget_categories`, `dinero.budget_category_distributions`, `facturas.bills`, `facturas.bill_payments`.
+  Escritura (`dinero/presupuesto/actions.ts`): `registerIncome`.
 - **`/dinero/cobros`** — clientes de agencia y sus cobros mensuales
   (dominio `agencia.*`, distinto del de la sección Clientes).
   Tablas: `agencia.agency_clients`, `agencia.agency_payments`.

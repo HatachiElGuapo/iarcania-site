@@ -60,10 +60,39 @@ export function mondayOfWeekISO(dateISO: string): string {
 
 // Primer y último día del mes actual (Bogotá), sin arrastrar Date local.
 export function currentMonthRangeISO(): { from: string; to: string } {
-  const today = todayISO();
-  const [y, m] = today.split("-").map(Number);
+  return monthRangeISO();
+}
+
+// "YYYY-MM" del mes actual (Bogotá).
+export function currentYM(): string {
+  return todayISO().slice(0, 7);
+}
+
+// Primer y último día de un mes "YYYY-MM" (Bogotá); sin argumento usa el mes
+// actual. Base de los selectores de mes (Gastos/Facturas/Presupuesto), igual
+// criterio de timezone fija que el resto del archivo.
+export function monthRangeISO(ym?: string): { from: string; to: string; ym: string } {
+  const [y, m] = (ym ?? currentYM()).split("-").map(Number);
   const from = `${y}-${String(m).padStart(2, "0")}-01`;
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const to = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-  return { from, to };
+  return { from, to, ym: `${y}-${String(m).padStart(2, "0")}` };
+}
+
+// Mes anterior/siguiente a partir de "YYYY-MM".
+export function shiftMonthISO(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+const MONTH_NAMES = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
+
+// Etiqueta legible de un "YYYY-MM", ej. "diciembre 2026".
+export function monthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return `${MONTH_NAMES[m - 1]} ${y}`;
 }

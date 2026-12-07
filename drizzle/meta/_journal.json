@@ -337,6 +337,13 @@
       "when": 1795296783205,
       "tag": "0047_early_maggott",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796663911596,
+      "tag": "0048_shocking_sphinx",
+      "breakpoints": true
     }
   ]
 }

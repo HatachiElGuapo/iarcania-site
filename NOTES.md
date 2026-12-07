@@ -754,3 +754,41 @@ Todo el schema nuevo usa `uuid` nativo de Postgres (`gen_random_uuid()` vía
 `.defaultRandom()` de Drizzle), no el patrón viejo de IDs generados en el
 navegador (`'prefijo_' + Date.now() + '_' + random`) — no hay datos de
 producción reales que migrar, así que no hace falta preservar compatibilidad.
+
+## Dinero: "gasto del mes" por categoría pasa a salir de expenses/bill_payments, no de current_month_spent
+
+`budget_categories.current_month_spent` no era gasto real: solo subía cuando
+`registerIncome` repartía un ingreso entrante por prioridad (modelo de
+"sobres cubiertos por ingreso"), o por el ajuste manual que tenía la UI
+(`updateCategorySpent`, retirado). El semáforo de `/dinero/presupuesto` lo
+mostraba como "gastado", lo que no reflejaba la plata que realmente salió.
+
+Se cambió la página para calcular el gasto real por categoría en cada
+render, agregando `dinero.expenses` (campo `category`) y
+`facturas.bill_payments` (vía `bills.category`) del mes seleccionado,
+agrupados por nombre de categoría normalizado (`trim().toLowerCase()`) para
+emparejar con `budget_categories.name`. `current_month_spent` y
+`registerIncome` se dejaron intactos — siguen siendo la lógica interna de
+reparto de ingresos, que es un concepto distinto (cuánto de la meta mensual
+ya está "cubierto" por dinero entrante) y no se tocó.
+
+**Cómo retomarlo si el match por nombre falla:** hoy no hay ninguna relación
+formal entre `budget_categories.name` y las categorías libres de
+`expenses`/`bills` (son texto sin FK ni enum compartido) — si el usuario
+nombra una categoría de presupuesto distinto a como nombra sus gastos, el
+semáforo no va a encontrar coincidencia y mostrará $0 gastado. Se podría
+resolver con un selector de categoría compartido en vez de texto libre, pero
+no se hizo en este cambio para no tocar el diseño visual existente de los
+formularios de gasto/factura.
+
+## Dinero: migración de `debt_payments` + `bill_payments.expense_id` sin runner automático
+
+Confirmado al revisar el `Dockerfile`: no hay entrypoint ni script que corra
+`drizzle-kit migrate` al levantar el contenedor (el `CMD` final es
+`["node", "server.js"]`, el server standalone de Next sin nada antes). Las
+migraciones de este proyecto son 100% manuales (`npm run db:migrate`,
+definido solo en `package.json`). Por eso, para la migración
+`0048_shocking_sphinx.sql` (tabla `debt_payments` + columna nullable
+`bill_payments.expense_id`, ambas aditivas) hay que correr `npm run
+db:migrate` a mano contra la base de producción **antes** de reconstruir el
+contenedor — el pull + rebuild por sí solo no la aplica.
