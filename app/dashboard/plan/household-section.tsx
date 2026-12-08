@@ -22,11 +22,13 @@ export function HouseholdPlanSection({
   blocksByPerson,
   checkByBlockId,
   date,
+  disabled,
 }: {
   people: { id: string; name: string }[];
   blocksByPerson: Record<string, ResolvedBlock[]>;
   checkByBlockId: Map<string, { status: string; note: string | null }>;
   date: string;
+  disabled?: boolean;
 }) {
   if (people.length === 0) return null;
 
@@ -72,6 +74,7 @@ export function HouseholdPlanSection({
                               date={date}
                               blockId={b.blockId}
                               isDone={isDone}
+                              disabled={disabled}
                               className={`focus-ring rounded-ui border px-1.5 py-1 text-[11px] ${
                                 isDone ? "border-success/40 bg-success/12 text-success" : "border-line text-ink-dim"
                               }`}
@@ -82,6 +85,7 @@ export function HouseholdPlanSection({
                               date={date}
                               blockId={b.blockId}
                               isSkipped={isSkipped}
+                              disabled={disabled}
                               className={`focus-ring rounded-ui border px-1.5 py-1 text-[11px] ${
                                 isSkipped ? "border-danger/40 bg-danger/12 text-danger" : "border-line text-ink-dim"
                               }`}

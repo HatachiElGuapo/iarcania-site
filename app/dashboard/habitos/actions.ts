@@ -9,6 +9,18 @@ import { applyHabitToggle } from "@/app/dashboard/plan/actions";
 import { pickHabitPraise } from "@/lib/habits/praise";
 import { isCounterDone, parseCountSteps } from "@/lib/habits/counter";
 import { isScheduledOnDate, parseDiasSemana } from "@/lib/habits/schedule";
+import { todayISO } from "@/lib/date/bogota";
+
+// Defensa en profundidad para los 5 puntos de entrada que reciben `date` del
+// cliente y escriben/borran activity_logs — mismo guard y mensaje que
+// applyBlockCheck en plan/actions.ts, para un día futuro (/dashboard con
+// ?date= a futuro). No se toca applyHabitToggle (el cascade compartido),
+// que queda cubierto transitivamente por sus únicos llamadores con `date`
+// de cliente — tocarlo ahí rompería scripts/verify-*.ts, que lo llaman
+// directo con una fecha de prueba sin pasar por ningún guard real.
+function assertNotFutureDate(date: string) {
+  if (date > todayISO()) throw new Error("No podés marcar un bloque de un día futuro.");
+}
 
 const FREQUENCIES = ["diaria", "semanal", "mensual", "unica", "recurrente", "trabajo"];
 
@@ -64,6 +76,7 @@ export async function updateActivityLog(formData: FormData) {
   const value = Number.isFinite(rawValue) && rawValue > 0 ? rawValue : 1;
   const notes = String(formData.get("notes") || "").trim() || null;
   if (!activityId || !date) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
 
   const [existing] = await db
     .select({ id: activityLogs.id })
@@ -366,6 +379,7 @@ export async function toggleLogToday(formData: FormData): Promise<{
   const userId = await requireUserId();
   const activityId = String(formData.get("activityId") || "");
   const date = String(formData.get("date") || "");
+  assertNotFutureDate(date);
 
   const [activity] = await db
     .select({ frequency: activities.frequency, parentId: activities.parentId, targetValue: activities.targetValue })
@@ -477,6 +491,7 @@ export async function incrementLog(formData: FormData) {
   const activityId = String(formData.get("activityId") || "");
   const date = String(formData.get("date") || "");
   if (!activityId || !date) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
 
   await db.insert(activityLogs).values({ userId, activityId, date });
 
@@ -488,6 +503,7 @@ export async function decrementLog(formData: FormData) {
   const activityId = String(formData.get("activityId") || "");
   const date = String(formData.get("date") || "");
   if (!activityId || !date) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
 
   const [last] = await db
     .select({ id: activityLogs.id })
@@ -517,6 +533,7 @@ export async function adjustCounter(input: { activityId: string; date: string; d
   const userId = await requireUserId();
   const { activityId, date, delta } = input;
   if (!activityId || !date || !Number.isFinite(delta)) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
 
   const [activity] = await db
     .select({ frequency: activities.frequency, parentId: activities.parentId, targetValue: activities.targetValue })

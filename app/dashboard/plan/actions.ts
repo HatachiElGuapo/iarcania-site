@@ -426,6 +426,11 @@ export async function applyBlockCheck(
 
   const effectiveDate = resolveEffectiveDate(planData, block.personId, blockId, date, nowHHMM());
   if (!effectiveDate) throw new Error("El bloque no aplica ese día");
+  // Defensa en profundidad: el ✓/✗ principal ya aparece deshabilitado en
+  // la UI para un día futuro (/dashboard con ?date= a futuro), pero este
+  // guard cubre también las rutas secundarias que no pasan por ese botón
+  // (toggleSkip/saveNote dentro del menú ⋯ de un bloque, block-menu.tsx).
+  if (effectiveDate > todayISO()) throw new Error("No podés marcar un bloque de un día futuro.");
 
   if (!status) {
     await db.transaction(async (tx) => {

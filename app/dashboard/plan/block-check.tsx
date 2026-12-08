@@ -39,17 +39,25 @@ export function PlanCheckButton({
   blockId,
   isDone,
   className,
+  disabled,
   children,
 }: {
   date: string;
   blockId: string;
   isDone: boolean;
   className?: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   const onResult = usePlanToast();
   return (
-    <SafeActionButton action={setCheck} fields={{ date, blockId, status: isDone ? "" : "done" }} onResult={onResult} className={className}>
+    <SafeActionButton
+      action={setCheck}
+      fields={{ date, blockId, status: isDone ? "" : "done" }}
+      disabled={disabled}
+      onResult={onResult}
+      className={className}
+    >
       {children}
     </SafeActionButton>
   );
@@ -60,12 +68,14 @@ export function PlanSkipButton({
   blockId,
   isSkipped,
   className,
+  disabled,
   children,
 }: {
   date: string;
   blockId: string;
   isSkipped: boolean;
   className?: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   const onResult = usePlanToast();
@@ -73,6 +83,7 @@ export function PlanSkipButton({
     <SafeActionButton
       action={setCheck}
       fields={{ date, blockId, status: isSkipped ? "" : "skipped" }}
+      disabled={disabled}
       onResult={onResult}
       className={className}
     >

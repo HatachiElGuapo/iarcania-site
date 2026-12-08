@@ -39,10 +39,12 @@ export function MobileDayRow({
   ev,
   date,
   secondaryGroups,
+  readOnly,
 }: {
   ev: AgendaEvent;
   date: string;
   secondaryGroups?: Record<SecondaryBand, SecondaryEntry[]>;
+  readOnly?: boolean;
 }) {
   const primary = primaryActionFor(ev, date);
   const hasTree = (ev.habitChecks && ev.habitChecks.length > 0) || (ev.extras && ev.extras.length > 0);
@@ -135,7 +137,7 @@ export function MobileDayRow({
     <div className="flex w-full min-w-0 flex-col gap-1 box-border">
       <div className="flex w-full min-w-0 items-center gap-2 box-border">
         {primary ? (
-          <SafeActionButton action={primary.action} fields={primary.fields} className="contents min-w-0 flex-1">
+          <SafeActionButton action={primary.action} fields={primary.fields} disabled={readOnly} className="contents min-w-0 flex-1">
             {row}
           </SafeActionButton>
         ) : (

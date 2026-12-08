@@ -41,10 +41,12 @@ export function DayEventRow({
   ev,
   date,
   secondaryGroups,
+  readOnly,
 }: {
   ev: AgendaEvent;
   date: string;
   secondaryGroups?: Record<SecondaryBand, SecondaryEntry[]>;
+  readOnly?: boolean;
 }) {
   const primary = primaryActionFor(ev, date);
   const toast = useToast();
@@ -166,6 +168,7 @@ export function DayEventRow({
           <SafeActionButton
             action={primary.action}
             fields={primary.fields}
+            disabled={readOnly}
             onResult={ev.kind === "plan" ? handlePlanResult : handleHabitResult}
             className="focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-ui py-2.5 text-left transition-colors duration-120 hover:bg-surface-2"
           >

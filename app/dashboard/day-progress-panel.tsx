@@ -28,11 +28,13 @@ function PendingEventRow({
   date,
   onToggled,
   onCounterChanged,
+  readOnly,
 }: {
   ev: AgendaEvent;
   date: string;
   onToggled: (key: string, done: boolean) => void;
   onCounterChanged: (key: string, value: number, done: boolean) => void;
+  readOnly?: boolean;
 }) {
   const toast = useToast();
   const primary = primaryActionFor(ev, date);
@@ -67,6 +69,7 @@ function PendingEventRow({
               <SafeActionButton
                 action={primary.action}
                 fields={primary.fields}
+                disabled={readOnly}
                 onResult={onResult}
                 className="focus-ring flex h-4 w-4 shrink-0 items-center justify-center rounded-ui border border-line-strong text-[10px] text-transparent"
               >
@@ -96,6 +99,7 @@ function PendingEventRow({
         <SafeActionButton
           action={primary.action}
           fields={primary.fields}
+          disabled={readOnly}
           onResult={onResult}
           className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-ui py-0.5 text-left transition-colors duration-120 hover:bg-surface-2"
         >
@@ -118,12 +122,14 @@ function EventGroup({
   date,
   onToggled,
   onCounterChanged,
+  readOnly,
 }: {
   title: string;
   events: AgendaEvent[];
   date: string;
   onToggled: (key: string, done: boolean) => void;
   onCounterChanged: (key: string, value: number, done: boolean) => void;
+  readOnly?: boolean;
 }) {
   if (events.length === 0) return null;
   return (
@@ -131,7 +137,14 @@ function EventGroup({
       <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-muted">{title}</div>
       <div className="flex flex-col gap-1.5">
         {events.map((ev) => (
-          <PendingEventRow key={ev.key} ev={ev} date={date} onToggled={onToggled} onCounterChanged={onCounterChanged} />
+          <PendingEventRow
+            key={ev.key}
+            ev={ev}
+            date={date}
+            onToggled={onToggled}
+            onCounterChanged={onCounterChanged}
+            readOnly={readOnly}
+          />
         ))}
       </div>
     </div>
@@ -154,11 +167,13 @@ export function DayProgressPanel({
   events: initialEvents,
   secondaryGroups: initialSecondaryGroups,
   date,
+  readOnly,
 }: {
   trigger: ReactNode;
   events: AgendaEvent[];
   secondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   date: string;
+  readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -226,6 +241,7 @@ export function DayProgressPanel({
                 date={date}
                 onToggled={onToggled}
                 onCounterChanged={onCounterChanged}
+                readOnly={readOnly}
               />
               <EventGroup
                 title="Tu día (acciones y tareas)"
@@ -233,6 +249,7 @@ export function DayProgressPanel({
                 date={date}
                 onToggled={onToggled}
                 onCounterChanged={onCounterChanged}
+                readOnly={readOnly}
               />
               <EventGroup
                 title="☾ Rutina nocturna"
@@ -240,6 +257,7 @@ export function DayProgressPanel({
                 date={date}
                 onToggled={onToggled}
                 onCounterChanged={onCounterChanged}
+                readOnly={readOnly}
               />
               {pendingSecondary.length > 0 && (
                 <div className="flex flex-col gap-1.5">

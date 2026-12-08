@@ -134,9 +134,10 @@ export default async function RutinasPage({
   const userId = session!.user.id;
   const today = todayISO();
   const { date: dateParam, compose } = await searchParams;
-  const date = dateParam && dateParam <= today ? dateParam : today;
+  const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const composeOpen = compose === "1";
   const isToday = date === today;
+  const isFuture = date > today;
   const now = new Date();
   const weekEnd = addDaysISO(date, 7);
   const lookbackStart = addDaysISO(date, -HABIT_LOOKBACK_DAYS);
@@ -256,8 +257,11 @@ export default async function RutinasPage({
   // en la racha diaria "mejor racha" del header — no tiene sentido medir en
   // días algo que se espera saltar de a propósito.
   const dailyOnlyHabits = dailyHabits.filter((h) => h.weeklyTarget == null);
+  // Igual criterio que la racha de Plan (fix f029607): la racha/semana de
+  // hábitos es un contador "de hoy real", no debe moverse al navegar a un
+  // día futuro con el Stepper — se ancla siempre a `today`, nunca a `date`.
   const bestStreak = dailyOnlyHabits.length
-    ? Math.max(...dailyOnlyHabits.map((h) => computeStreak(logsByHabit.get(h.id), date, h.diasSemana)))
+    ? Math.max(...dailyOnlyHabits.map((h) => computeStreak(logsByHabit.get(h.id), today, h.diasSemana)))
     : 0;
 
   // diasSemana (ver lib/habits/schedule.ts): un hábito con días restringidos
@@ -269,7 +273,7 @@ export default async function RutinasPage({
       const currentValue = todayValueByHabit.get(h.id) ?? 0;
       const done = h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : (dates?.has(date) ?? false);
       const { countThisWeek, streakWeeks } =
-        h.weeklyTarget != null ? computeWeeklyStreak([...(dates ?? [])], h.weeklyTarget, date) : { countThisWeek: 0, streakWeeks: 0 };
+        h.weeklyTarget != null ? computeWeeklyStreak([...(dates ?? [])], h.weeklyTarget, today) : { countThisWeek: 0, streakWeeks: 0 };
       return {
         id: h.id,
         name: h.name,
@@ -284,7 +288,7 @@ export default async function RutinasPage({
         weeklyTarget: h.weeklyTarget,
         weekCount: countThisWeek,
         weekStreak: streakWeeks,
-        streak: computeStreak(dates, date, h.diasSemana),
+        streak: computeStreak(dates, today, h.diasSemana),
         week: weekCells(dates, date, h.diasSemana),
       };
     })
@@ -324,7 +328,7 @@ export default async function RutinasPage({
     const planCtx = await loadPlanContextById(planPerson.planId);
     secondaryGroups = groupSecondaryEntries(await getSecondaryHabitsForPerson(planCtx, userId, planPerson.personId, date));
 
-    const [planDay] = resolvePlan(toPlanData(planCtx), date, date);
+    const [planDay] = resolvePlan(toPlanData(planCtx), date, date, today);
     planDayEvents = planDay?.events ?? [];
     planPeopleAll = planCtx.people;
     householdPeople = planCtx.people.filter((p) => p.id !== planPerson.personId);
@@ -450,7 +454,7 @@ export default async function RutinasPage({
           <>
             <Stepper
               prevHref={`/dashboard?date=${addDaysISO(date, -1)}`}
-              nextHref={isToday ? undefined : `/dashboard?date=${addDaysISO(date, 1)}`}
+              nextHref={`/dashboard?date=${addDaysISO(date, 1)}`}
               label={isToday ? "Hoy" : fmtDayShort(date)}
               current={isToday}
             />
@@ -524,6 +528,7 @@ export default async function RutinasPage({
           events={events}
           secondaryGroups={secondaryGroups}
           date={date}
+          readOnly={isFuture}
         />
       </div>
 
@@ -633,6 +638,7 @@ export default async function RutinasPage({
         blocksByPerson={householdBlocksByPerson}
         checkByBlockId={householdCheckByBlockId}
         date={date}
+        disabled={isFuture}
       />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
@@ -652,7 +658,7 @@ export default async function RutinasPage({
               {morningEvents.length === 0 ? (
                 <EmptyState icon="☀️">Nada agendado antes de las {MORNING_END}.</EmptyState>
               ) : (
-                morningEvents.map((e) => <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} />)
+                morningEvents.map((e) => <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />)
               )}
             </div>
           </details>
@@ -675,7 +681,7 @@ export default async function RutinasPage({
                     start: e.start,
                     end: e.start + e.duration,
                     done: e.done,
-                    node: <DayEventRow ev={e} date={date} secondaryGroups={secondaryGroups} />,
+                    node: <DayEventRow ev={e} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />,
                   }))}
                   isToday={isToday}
                 />
@@ -696,7 +702,7 @@ export default async function RutinasPage({
               {nightEvents.length === 0 ? (
                 <EmptyState icon="☾">Nada agendado desde las {EVENING_START}.</EmptyState>
               ) : (
-                nightEvents.map((e) => <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} />)
+                nightEvents.map((e) => <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />)
               )}
             </div>
           </details>
@@ -924,6 +930,7 @@ function MobileHoy({
   householdBlocksByPerson,
   householdCheckByBlockId,
 }: MobileHoyProps) {
+  const isFuture = date > today;
   return (
     <div className="flex flex-col gap-6 p-4 pb-28 md:hidden">
       <SectionHeader
@@ -932,7 +939,7 @@ function MobileHoy({
         action={
           <Stepper
             prevHref={`/dashboard?date=${addDaysISO(date, -1)}`}
-            nextHref={isToday ? undefined : `/dashboard?date=${addDaysISO(date, 1)}`}
+            nextHref={`/dashboard?date=${addDaysISO(date, 1)}`}
             label={isToday ? "Hoy" : fmtDayShort(date)}
             current={isToday}
           />
@@ -946,6 +953,7 @@ function MobileHoy({
         events={events}
         secondaryGroups={secondaryGroups}
         date={date}
+        readOnly={isFuture}
       />
 
       {(overdueCount > 0 || upcomingAppointments.length > 0) && (
@@ -1027,6 +1035,7 @@ function MobileHoy({
         blocksByPerson={householdBlocksByPerson}
         checkByBlockId={householdCheckByBlockId}
         date={date}
+        disabled={isFuture}
       />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
@@ -1044,7 +1053,7 @@ function MobileHoy({
           {morningEvents.length === 0 ? (
             <EmptyState icon="☀️">Nada agendado antes de las {MORNING_END}.</EmptyState>
           ) : (
-            morningEvents.map((ev) => <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} />)
+            morningEvents.map((ev) => <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />)
           )}
         </div>
       </details>
@@ -1071,7 +1080,7 @@ function MobileHoy({
                 start: ev.start,
                 end: ev.start + ev.duration,
                 done: ev.done,
-                node: <MobileDayRow ev={ev} date={date} secondaryGroups={secondaryGroups} />,
+                node: <MobileDayRow ev={ev} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />,
               }))}
               isToday={isToday}
             />
@@ -1092,7 +1101,7 @@ function MobileHoy({
           {nightEvents.length === 0 ? (
             <EmptyState icon="☾">Nada agendado desde las {EVENING_START}.</EmptyState>
           ) : (
-            nightEvents.map((ev) => <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} />)
+            nightEvents.map((ev) => <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />)
           )}
         </div>
       </details>
