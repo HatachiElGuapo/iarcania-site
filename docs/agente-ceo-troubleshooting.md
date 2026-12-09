@@ -407,3 +407,59 @@ siguientes-pasos de proyecto (`project_id` poblado, apunta a `life_projects`).
 **Limpieza.** `authorized_whatsapp_users` (tabla muerta), workflows
 `My workflow` y `Agente Asistente Personal para CEOs`. Rotar
 `AUTHENTICATION_API_KEY` de Evolution y la password de Postgres.
+
+
+# Runbook · Fixes 6–7 nov 2026
+
+Para agregar a `agente-ceo-troubleshooting.md`.
+
+## 1. Cambio de número del Agente CEO
+
+**Síntoma:** el agente no responde y los recordatorios no salen.
+**Causa:** la instancia `agente-ceo-miguel` seguía pegada al número perdido, en estado `connecting`.
+**Fix:**
+- Instancia nueva **Agente Ceo Aguilar** con el 304 607 9519 (QR desde el manager).
+- Webhook: `POST /webhook/set/Agente%20Ceo%20Aguilar` → `http://familyos_n8n:5678/webhook/agente-ceo-miguel`, evento `MESSAGES_UPSERT`, base64.
+- `EVOLUTION_INSTANCE=Agente%20Ceo%20Aguilar` en `~/servidor/family-os/docker-compose.yml` + `docker compose up -d`.
+**Comprobar:** `GET /instance/fetchInstances` → `connectionStatus: open` y el `ownerJid` correcto.
+
+## 2. API key de Anthropic inválida
+
+**Síntoma:** `invalid x-api-key` en Anthropic Chat Model.
+**Fix:** key nueva en console.anthropic.com → actualizar la credencial de Anthropic en n8n.
+
+## 3. Nodo de envío con instancia fija
+
+**Síntoma:** 404 `instance does not exist` en Evolution API - Enviar Respuesta.
+**Fix:** URL tomando la instancia del mensaje:
+`http://familyos_evolution:8080/message/sendText/{{ encodeURIComponent($('<nodo webhook>').item.json.body.instance) }}`
+
+## 4. Recordatorios fallan con 2+ usuarios
+
+**Síntoma:** `malformed array literal: "{uuid"` en Obtener Telefonos Usuarios.
+**Causa:** Query Parameters con `{{ $json.user_ids }}`: n8n parte el texto `{a,b}` en la coma.
+**Fix:** `{{ [ $json.user_ids ] }}`.
+**Regla:** nunca listas unidas por comas en Query Parameters; siempre arreglo JS `[ ]`. (Segunda vez que aparece: antes en create_task.)
+
+## 5. Body JSON en HTTP Request Tool
+
+**Síntoma:** `Unexpected token 'o', "[object Object]" is not valid JSON`.
+**Fix:** envolver el body en `JSON.stringify({ ... })`.
+
+## 6. Expresiones que no se evalúan
+
+**Síntoma:** el agente responde con `{{ ... }}` literal.
+**Causa:** el campo estaba en modo Fixed.
+**Fix:** cambiar a Expression (debe verse el ícono *fx*).
+
+## 7. Agente responde vacío después de usar una tool
+
+**Síntoma:** `Text is required` en el envío; `output: ""` en el AI Agent.
+**Causa:** el modelo (sobre todo Haiku) escribe el texto en el mismo paso de la tool y cierra vacío.
+**Fix:** activar Return Intermediate Steps y recuperar el texto de `intermediateSteps[].action.messageLog[0].kwargs.content` en el nodo de envío, con mensaje de respaldo.
+
+## Pendientes
+
+- Rotar la API key global de Evolution (quedó expuesta en un chat).
+- Mover "Marcar Recordatorio Enviado" para que corra después de "Evolution API - Enviar Recordatorio".
+- Poner la URL dinámica (punto 3) también en el nodo de envío del Agente CEO.
