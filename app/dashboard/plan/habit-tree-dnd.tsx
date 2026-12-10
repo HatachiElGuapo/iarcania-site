@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -357,6 +357,12 @@ function RootDropZone({ active }: { active: boolean }) {
 }
 
 export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; blockId: string; subHabits: HabitNode[] }) {
+  // Id estable para DndContext (useId, no el contador interno de dnd-kit)
+  // — con varios HabitTreeDnd montados en la misma página (uno por
+  // bloque), el contador autogenerado no coincide entre el render de
+  // servidor y el de cliente y React tira error de hidratación
+  // ("DndDescribedBy-1" vs "-2").
+  const dndId = useId();
   const router = useRouter();
   const toast = useToast();
   const [tree, setTree] = useState(subHabits);
@@ -591,6 +597,7 @@ export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; block
 
   return (
     <DndContext
+      id={dndId}
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}
