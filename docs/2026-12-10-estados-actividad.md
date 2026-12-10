@@ -237,7 +237,7 @@ en `vicio_eventos` (sin emociones/detonante — no existían todavía) + 4
 filas `missed` en `activity_logs` (una por cada día distinto con algún
 click) — 0 duplicados después.
 
-## Checklist de producción — comandos exactos (aprobado 11 dic)
+## Checklist de producción — comandos exactos (pendiente de aprobación)
 
 Servidor real: repo en `~/servidor/iarcania`, Postgres en el contenedor
 `postgres_personal` (usuario `admin`, base `iarcania`), app como
@@ -325,19 +325,52 @@ npm run db:migrate
 - **Salida esperada:** dos `NOTICE` inofensivos ("schema drizzle already
   exists" / "relation __drizzle_migrations already exists") y al final
   `[✓] migrations applied successfully!`.
-- **Cómo se garantiza que 0050 NO se aplica acá:** `drizzle-kit migrate`
-  lee qué migraciones existen a partir de `drizzle/meta/_journal.json`
-  — cada entrada ahí apunta a un archivo `.sql` que tiene que estar
-  físicamente en `drizzle/`. Con el archivo movido a `/tmp` Y su
-  entrada borrada del journal, 0050 no es que "se salte": **no existe**
-  para la herramienta en ese momento, no hay ninguna condición que
-  pueda hacer que se cuele. No es teórico — lo probé en la copia local:
-  con 0050 presente pero sin haber corrido el script de vicios,
-  `db:migrate` intentó aplicar 0049+0051+0050 **en la misma
+- **Cómo se garantiza que 0050 NO se aplica acá — por qué mover el
+  `.sql` solo no alcanza:** `drizzle-kit migrate` NO escanea la carpeta
+  `drizzle/` buscando archivos `.sql` — lee exclusivamente el array
+  `entries` de `drizzle/meta/_journal.json` (código real en
+  `node_modules/drizzle-orm/migrator.js::readMigrationFiles`, confirmado
+  leyéndolo esta sesión): por cada entrada del journal, abre el archivo
+  `{tag}.sql` que esa entrada nombra. Dos consecuencias de ese diseño:
+  1. Si el `.sql` está movido pero su entrada SIGUE en el journal,
+     `readMigrationFiles` intenta abrir `drizzle/0050_....sql`, no lo
+     encuentra y **tira `Error: No file ... found`** — no se "salta
+     en silencio", pero sí para toda la corrida con un error confuso
+     si no se sabe por qué.
+  2. Si la entrada del journal se borra (lo que hace el script de
+     Python), el archivo `.sql` deja de existir *para la herramienta*
+     aunque siga físicamente en disco — `readMigrationFiles` ni se
+     entera de que hay un `0050_...sql` ahí, porque nunca itera el
+     filesystem, solo el array del journal.
+
+  Por eso el paso hace LAS DOS cosas, no una: mover el `.sql` (y su
+  `meta/0050_snapshot.json`, que tampoco se usa en migrate pero se
+  mueve junto para no dejar el árbol a medias) Y filtrar la entrada
+  `{'tag': '0050_activity_logs_unique_index', ...}` del array
+  `j['entries']` antes de reescribir el journal. El `python3 -c` hace
+  exactamente eso: carga el JSON, se queda con todas las entradas
+  **menos** la de 0050 (`if e['tag'] != '0050_...'`), y lo reescribe.
+  Con la entrada ausente, 0049 y 0051 (las dos entradas que SÍ quedan)
+  son las únicas que `db:migrate` conoce en esta pasada — 0050 no es
+  que "se salte", **no existe** para la herramienta en ese momento.
+
+  La parte del punto 2 (archivo+journal movidos juntos) la corrí de
+  verdad en la copia local: con ambos afuera, `db:migrate` aplicó
+  0049+0051 sin tocar 0050, tal cual se espera. La parte del punto 1
+  (mover solo el `.sql` sin editar el journal) no la probé a propósito
+  — no tenía sentido dejar el deploy a mitad de camino solo para
+  confirmar un mensaje de error; sale directo de leer el código fuente
+  de `readMigrationFiles` (cita arriba), que hace `fs.readFileSync` del
+  archivo que el journal nombra sin chequear antes si existe.
+
+  Lo que sí probé de punta a punta, con datos reales, fue el escenario
+  que de verdad importa: con el `.sql` de 0050 presente Y su entrada
+  todavía en el journal (nada movido, el error real que motivó separar
+  esto en dos pasadas) pero sin haber corrido el script de vicios
+  todavía, `db:migrate` intentó aplicar 0049+0051+0050 **en la misma
   transacción** y, al fallar 0050 por los duplicados, Postgres revirtió
   también 0049 (confirmé con `\d activity_logs` que la columna `status`
-  desaparecía). La garantía real es que el archivo no esté en el disco
-  durante esta pasada, no un chequeo de código con un borde sin cubrir.
+  desaparecía).
 - **Si falla:** leer el error completo antes de reintentar — si dice
   algo sobre `0050`/`activity_logs_activity_date_unique`, significa que
   el `mv` no sacó el archivo de verdad (revisar con `ls drizzle/`); si
