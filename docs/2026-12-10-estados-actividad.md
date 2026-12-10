@@ -237,54 +237,79 @@ en `vicio_eventos` (sin emociones/detonante — no existían todavía) + 4
 filas `missed` en `activity_logs` (una por cada día distinto con algún
 click) — 0 duplicados después.
 
-## Checklist de producción — comandos exactos
+## Checklist de producción — comandos exactos (aprobado 11 dic)
 
 Servidor real: repo en `~/servidor/iarcania`, Postgres en el contenedor
 `postgres_personal` (usuario `admin`, base `iarcania`), app como
-servicio **iarcania** (comandos abajo asumen systemd — `sudo systemctl
-{stop,start} iarcania` — cambialos por el equivalente real si en
-`~/servidor/family-os` se maneja distinto, ej. `docker compose stop
-iarcania`).
+servicio **iarcania** manejado por **docker compose** en
+`~/servidor/family-os` (confirmado por el paso i — no systemd).
+
+Todos los comandos corren **en el servidor** (una sola sesión SSH),
+salvo el de `scp` en el paso b, marcado explícitamente "en tu PC".
+`FECHA` = el timestamp real que generó el `date` del paso b (ej.
+`20261211_0930`) — sustituilo en los pasos siguientes que lo usan.
 
 ### a0) Desactivar el workflow de n8n
-Manual, en la UI de n8n: desactivar **"MCP iarcania Familia Aguilar"**
-(los 30 tools, incluido `log_activity`, dejan de poder escribir en
-`activity_logs`/`plan_checks` mientras dura la ventana).
+**Manual, en la UI de n8n** (sin comando): Workflows → **"MCP iarcania
+Familia Aguilar"** → pasar a Inactive.
+- **Salida esperada:** el toggle del workflow queda en gris/"Inactive".
+- **Si falla:** no hay comando que reintentar — si no ves el toggle,
+  confirmá que estás en el workspace correcto de n8n antes de seguir.
+  No continuar a b) sin esto desactivado.
 
-### a) Detener la app
+### a) Detener el servicio iarcania
 ```bash
-sudo systemctl stop iarcania
+cd ~/servidor/family-os
+docker compose stop iarcania
 ```
+- **Salida esperada:** `Stopping iarcania ... done` (o similar) y el
+  contenedor pasa a `Exited` en `docker compose ps`.
+- **Si falla:** `docker compose ps` para confirmar el nombre real del
+  servicio (puede no ser exactamente `iarcania` en el yml); si el
+  nombre es otro, usar ese en este paso y en i).
 
-### b) Backup (dentro del contenedor, misma versión de pg_dump que el servidor)
+### b) Backup fresco + verificación
 ```bash
+# En el servidor — genera el dump dentro del contenedor:
 mkdir -p ~/backups/iarcania
-docker exec postgres_personal pg_dump -U admin -d iarcania -F c \
-  > ~/backups/iarcania/pre_estados_prod_$(date +%Y%m%d_%H%M).dump
+docker exec postgres_personal pg_dump -U admin -d iarcania -F c -v \
+  > ~/backups/iarcania/prod_$(date +%Y%m%d_%H%M).dump
 
-# Verificación antes de seguir — copiar AL contenedor para que pg_restore
-# pueda leerlo (formato custom necesita un archivo seekable, no un pipe):
-docker cp ~/backups/iarcania/pre_estados_prod_FECHA.dump postgres_personal:/tmp/check.dump
+# Verificación ANTES de seguir — copiar AL contenedor, pg_restore
+# necesita un archivo seekable, no puede leer el formato custom de un pipe:
+docker cp ~/backups/iarcania/prod_FECHA.dump postgres_personal:/tmp/check.dump
 docker exec postgres_personal pg_restore --list /tmp/check.dump | head -30
 ```
-Restaurar si algo sale mal:
 ```bash
-docker cp ~/backups/iarcania/pre_estados_prod_FECHA.dump postgres_personal:/tmp/restore.dump
-docker exec postgres_personal pg_restore --clean --if-exists -U admin -d iarcania /tmp/restore.dump
+# En tu PC — bajar el dump (ajustá el alias/host SSH real):
+scp usuario@servidor:~/backups/iarcania/prod_FECHA.dump ~/backups/iarcania/
 ```
+- **Salida esperada:** `pg_dump -v` imprime una línea por tabla
+  volcada (termina sin error); `pg_restore --list` imprime ~560
+  entradas de TOC empezando con el encabezado `; Archive created at...`;
+  el `scp` termina mostrando el tamaño transferido (cientos de KB, no 0).
+- **Si falla:** si `pg_restore --list` da error o sale vacío, el dump
+  está corrupto — **no seguir**, repetir el `pg_dump`. Si el `scp` falla
+  por red, el dump ya quedó seguro en el servidor (`~/backups/iarcania/`)
+  — reintentar el `scp` después no bloquea el resto de la ventana.
 
-### c) Traer la rama y migrar 0049+0051 (0050 afuera a propósito)
-
-`0051` (tabla `vicio_eventos`) no depende del dedupe de vicios —
-viaja junto con `0049` en esta primera pasada sin problema, solo `0050`
-(el índice único) necesita esperar.
+### c) Traer la rama
 ```bash
 cd ~/servidor/iarcania
+git rev-parse HEAD   # anotar este hash — es al commit al que vuelve k) si algo sale mal
 git fetch origin
 git checkout feat/estados-habitos
 git pull origin feat/estados-habitos
+```
+- **Salida esperada:** `git pull` termina con un resumen de archivos
+  cambiados (`Fast-forward`, lista de commits) o `Already up to date.`
+  si ya estaba traída.
+- **Si falla:** `git status` — si hay cambios locales sin commitear que
+  no esperás, **PARAR y mostrármelos** antes de descartar nada
+  (`git checkout --` es destructivo).
 
-# Sacar 0050 físicamente de la carpeta ANTES de migrar.
+### d) Primera pasada de migraciones (0049 + 0051 — 0050 afuera a propósito)
+```bash
 mkdir -p /tmp/drizzle_hold
 mv drizzle/0050_activity_logs_unique_index.sql /tmp/drizzle_hold/
 mv drizzle/meta/0050_snapshot.json /tmp/drizzle_hold/
@@ -297,71 +322,159 @@ json.dump(j, open('drizzle/meta/_journal.json', 'w'), indent=2)
 
 npm run db:migrate
 ```
+- **Salida esperada:** dos `NOTICE` inofensivos ("schema drizzle already
+  exists" / "relation __drizzle_migrations already exists") y al final
+  `[✓] migrations applied successfully!`.
+- **Cómo se garantiza que 0050 NO se aplica acá:** `drizzle-kit migrate`
+  lee qué migraciones existen a partir de `drizzle/meta/_journal.json`
+  — cada entrada ahí apunta a un archivo `.sql` que tiene que estar
+  físicamente en `drizzle/`. Con el archivo movido a `/tmp` Y su
+  entrada borrada del journal, 0050 no es que "se salte": **no existe**
+  para la herramienta en ese momento, no hay ninguna condición que
+  pueda hacer que se cuele. No es teórico — lo probé en la copia local:
+  con 0050 presente pero sin haber corrido el script de vicios,
+  `db:migrate` intentó aplicar 0049+0051+0050 **en la misma
+  transacción** y, al fallar 0050 por los duplicados, Postgres revirtió
+  también 0049 (confirmé con `\d activity_logs` que la columna `status`
+  desaparecía). La garantía real es que el archivo no esté en el disco
+  durante esta pasada, no un chequeo de código con un borde sin cubrir.
+- **Si falla:** leer el error completo antes de reintentar — si dice
+  algo sobre `0050`/`activity_logs_activity_date_unique`, significa que
+  el `mv` no sacó el archivo de verdad (revisar con `ls drizzle/`); si
+  es otro error, **PARAR**, no reintentar a ciegas — confirmar que
+  `DATABASE_URL` apunta a producción, no a una copia de prueba.
 
-**Cómo se garantiza que 0050 no se aplica acá:** `drizzle-kit migrate` lee
-qué migraciones existen a partir de `drizzle/meta/_journal.json` — cada
-entrada ahí apunta a un archivo `.sql` que tiene que estar físicamente en
-`drizzle/`. Con el archivo movido a `/tmp` Y su entrada borrada del
-journal, 0050 no es que "se salte": **no existe** para la herramienta en
-ese momento, no hay ninguna condición que pueda hacer que se cuele. Esto
-no es teórico — lo probé en la copia local: con 0050 presente pero sin
-haber corrido el script de vicios, `db:migrate` intentó aplicar 0049 y
-0050 (y 0051, que sí corresponde a esta pasada) **en la misma
-transacción** y, al fallar 0050 por los duplicados,
-Postgres revirtió también 0049 (confirmé con `\d activity_logs` que la
-columna `status` desaparecía). Por eso la única garantía real es que el
-archivo no esté en el disco durante esta pasada, no un chequeo de
-código que pueda tener un borde sin cubrir.
-
-### d) Script de vicios
+### e) Script de conversión de vicios (clicks → eventos)
 ```bash
 docker cp scripts/migrations/estados_actividad_vicios.sql postgres_personal:/tmp/estados_actividad_vicios.sql
 docker exec postgres_personal psql -U admin -d iarcania -v ON_ERROR_STOP=1 -f /tmp/estados_actividad_vicios.sql
 ```
+- **Salida esperada:** `BEGIN`, `SELECT N`, `INSERT 0 N`, `INSERT 0 M`,
+  `DELETE N`, `DROP TABLE` (dos veces), `COMMIT`. Los números exactos
+  dependen de cuántos clicks reales haya en producción (en la copia de
+  prueba fueron 9/9/4/9) — lo que importa es que termine en `COMMIT`
+  sin ningún `ERROR`.
+- **Si falla:** con `ON_ERROR_STOP=1` todo el script está en una sola
+  transacción (`BEGIN`...`COMMIT`) — un error revierte TODO
+  automáticamente, no queda nada a medio aplicar. Leer el error,
+  corregir si es algo obvio (ej. el archivo no se copió bien con
+  `docker cp`), y volver a correr el mismo comando sin miedo a
+  duplicar nada.
 
-### e) Verificación de duplicados — si devuelve filas, PARAR y mostrármelas
+### f) Verificación de duplicados — si devuelve filas, PARAR
 ```bash
 docker exec postgres_personal psql -U admin -d iarcania -c "
   SELECT activity_id, date, count(*) FROM activity_logs
   GROUP BY activity_id, date HAVING count(*) > 1;
 "
 ```
+- **Salida esperada:** `(0 rows)`.
+- **Si falla** (devuelve alguna fila): **PARAR ACÁ**, no seguir a g).
+  Copiar el resultado completo y mostrármelo antes de tocar nada más —
+  significa que el script de e) no dejó todo deduplicado como debería.
 
-### f) Devolver 0050 a su lugar y segunda pasada de migrate
+### g) Segunda pasada — restaurar 0050 y migrar el índice único
 ```bash
-cd ~/servidor/iarcania
 mv /tmp/drizzle_hold/0050_activity_logs_unique_index.sql drizzle/
 mv /tmp/drizzle_hold/0050_snapshot.json drizzle/meta/
-git checkout -- drizzle/meta/_journal.json   # restaura el journal completo tal cual está commiteado, sin re-escribirlo a mano
+git checkout -- drizzle/meta/_journal.json   # restaura el journal completo tal cual está commiteado, sin reescribirlo a mano
 
 npm run db:migrate
+git status --short drizzle/   # debe salir vacío
 ```
-`git status` en `drizzle/` debería quedar limpio después de esto — si no,
-algo no volvió a su lugar, no seguir a f2) sin revisar.
+- **Salida esperada:** mismo patrón de `NOTICE` + `[✓] migrations
+  applied successfully!`, y el `git status --short drizzle/` final sin
+  salida (carpeta limpia, igual a lo commiteado).
+- **Si falla:** si `db:migrate` tira un error de constraint acá,
+  significa que aparecieron duplicados nuevos ENTRE e) y este paso —
+  no debería pasar con la app detenida desde a), así que **PARAR e
+  investigar** en vez de reintentar. Si `git status --short drizzle/`
+  muestra algo, algún `mv` no volvió a su lugar — revisar antes de
+  seguir a h).
 
-### f2) n8n: upsert en log_activity y reactivar
-Editar manualmente el nodo SQL de `log_activity` para que sea un upsert,
-por ejemplo:
+### h) n8n: upsert en `log_activity` y reactivar el workflow
+Editar manualmente el nodo SQL de `log_activity` para que sea un
+upsert:
 ```sql
 INSERT INTO activity_logs (user_id, activity_id, date, value, status)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (activity_id, date) DO UPDATE
 SET value = EXCLUDED.value, status = EXCLUDED.status;
 ```
-Reactivar **"MCP iarcania Familia Aguilar"**. Prueba: registrar el mismo
-hábito dos veces el mismo día por WhatsApp → debe actualizar la fila, no
-tirar error de constraint.
+Guardar el nodo y reactivar **"MCP iarcania Familia Aguilar"** (mismo
+toggle de a0, ahora a Active).
+- **Salida esperada:** n8n guarda el nodo sin error de sintaxis; el
+  workflow vuelve a aparecer Active.
+- **Si falla:** si n8n marca error de sintaxis SQL, revisar que los
+  `$1`...`$5` coincidan en cantidad/orden con los parámetros que el
+  nodo ya tenía antes de editarlo (no se tocó el resto del nodo, solo
+  el `INSERT` por este `INSERT ... ON CONFLICT`).
 
-### g) Desplegar y levantar
+### i) Reconstruir y levantar iarcania
+```bash
+cd ~/servidor/family-os
+docker compose up -d --build iarcania
+docker compose ps iarcania
+docker compose logs --tail=50 iarcania
+```
+- **Salida esperada:** logs de build de Next.js, después el contenedor
+  en estado `Up`/`running` en `docker compose ps`, y en los últimos
+  logs algo como `✓ Ready` sin excepciones repitiéndose (crash loop).
+- **Si falla:** si el build falla, leer el error (probablemente no
+  relacionado a esta rama, ya que no agrega dependencias). Si el
+  contenedor arranca y se cae en loop, revisar los logs por errores de
+  conexión a la base (`DATABASE_URL`) o de Server Action — **no forzar
+  reinicios repetidos**, ir directo a k) si no es evidente en 1-2
+  minutos de logs.
+
+### j) Pruebas rápidas en producción
+Sin comandos de shell — en el navegador/WhatsApp reales:
+1. Marcar ✓ y después ✗ en un hábito cualquiera de "Tu día" — confirmar
+   que el toast y el estado visual cambian.
+2. Marcar ✗ en un vicio, aceptar "¿Quieres agregar detalle?", completar
+   el formulario y guardar — confirmar que aparece en "✗ N veces hoy".
+3. "Hoy no" (⏭) en una tarea — confirmar que desaparece de "Tu día" y
+   que `tasks.status` no cambió (sigue "pendiente" si se busca en
+   `/dashboard/actividades`).
+4. Por WhatsApp (workflow ya reactivado en h): registrar el mismo
+   hábito dos veces el mismo día → debe actualizar la fila existente,
+   no tirar error de constraint ni duplicarla.
+- **Si algo falla:** evaluar si es un bug puntual (arreglable en una
+  rama nueva sin revertir todo) o algo que afecta el uso normal del
+  dashboard — en ese segundo caso, ir a k).
+
+### k) Plan de reversa
+**Restaurar la base** (usa el backup de b, en el servidor):
+```bash
+docker cp ~/backups/iarcania/prod_FECHA.dump postgres_personal:/tmp/restore.dump
+docker exec postgres_personal pg_restore --clean --if-exists -U admin -d iarcania /tmp/restore.dump
+```
+**Volver el código a main:**
 ```bash
 cd ~/servidor/iarcania
-npm install   # esta rama no agrega dependencias, pero por si acaso
-npm run build
-sudo systemctl start iarcania
-systemctl status iarcania
+git checkout main
+git pull origin main
 ```
-Abrir el dashboard y confirmar que carga antes de dar por cerrada la
-ventana.
+**Reconstruir y levantar con el código viejo:**
+```bash
+cd ~/servidor/family-os
+docker compose up -d --build iarcania
+```
+- **Salida esperada:** `pg_restore` termina sin error fatal (algunos
+  `NOTICE` de objetos que ya no existen son normales con
+  `--if-exists`); `git checkout main` deja el repo en el commit de
+  producción de siempre; el contenedor vuelve a levantar sirviendo el
+  código pre-feature.
+- **Importante — n8n:** si en h) ya se guardó el upsert de
+  `log_activity`, **dejarlo así es seguro** incluso después de este
+  rollback (un `INSERT ... ON CONFLICT` sobre una tabla sin la columna
+  `status` fallaría — si el rollback de la base te deja SIN la columna
+  `status`, hay que revertir también ese nodo al `INSERT` simple de
+  antes, o el workflow va a tirar error en cada registro).
+- **Si falla el `pg_restore`:** no insistir con `--clean` si la base
+  queda en un estado raro — considerar restaurar a una base nueva
+  (`createdb iarcania_rollback` + restaurar ahí) y cambiar temporalmente
+  el `DATABASE_URL` del compose en vez de pisar la base en uso.
 
 ## Bugs encontrados en pruebas y corregidos en esta rama
 
