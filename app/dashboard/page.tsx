@@ -42,7 +42,8 @@ import {
 } from "@/components/ui";
 import { SectionHeader } from "@/components/ui/section-header";
 import { ListCard } from "@/components/ui/list-card";
-import { createActivity, toggleLogToday, markHabitOccurrence } from "./habitos/actions";
+import { createActivity } from "./habitos/actions";
+import { VicioRow } from "./vicio-row";
 import { NewTaskPanel } from "./new-task-panel";
 import { NewTaskSheet } from "./new-task-sheet";
 import { DayEventRow } from "./day-event-row";
@@ -798,42 +799,9 @@ export default async function RutinasPage({
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-line">
-                {vicios.map((v) => {
-                  const stats = vicioStatsById.get(v.id);
-                  const status = stats?.status ?? "pending";
-                  return (
-                    <div key={v.id} className="flex items-center gap-2.5 px-3.5 py-2">
-                      <div className="min-w-0 flex-1">
-                        <span className={`block truncate text-sm ${status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
-                          Día sin {v.name}
-                        </span>
-                        <span className="block truncate text-[10px] text-ink-dim">
-                          {stats && stats.streak > 0
-                            ? `🔥 ${stats.streak} día${stats.streak === 1 ? "" : "s"}${stats.protectors > 0 ? ` · 🛡️ ${stats.protectors}` : ""}`
-                            : "sin registros todavía"}
-                        </span>
-                      </div>
-                      <SafeActionButton
-                        action={toggleLogToday}
-                        fields={{ activityId: v.id, date }}
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
-                          status === "done" ? "border-success bg-success text-white" : "border-line-strong"
-                        }`}
-                      >
-                        {status === "done" ? "✓" : ""}
-                      </SafeActionButton>
-                      <SafeActionButton
-                        action={markHabitOccurrence}
-                        fields={{ activityId: v.id, date, status: "missed" }}
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
-                          status === "missed" ? "border-danger/40 bg-danger/12 text-danger" : "border-line-strong"
-                        }`}
-                      >
-                        {status === "missed" ? "✗" : ""}
-                      </SafeActionButton>
-                    </div>
-                  );
-                })}
+                {vicios.map((v) => (
+                  <VicioRow key={v.id} id={v.id} name={v.name} date={date} stats={vicioStatsById.get(v.id) ?? null} variant="desktop" />
+                ))}
               </div>
             )}
             <QuickCapture
@@ -1216,7 +1184,7 @@ function MobileHoy({
         ) : (
           <div className="flex flex-col gap-1.5">
             {vicios.map((v) => (
-              <MobileVicioRow key={v.id} v={v} stats={vicioStatsById.get(v.id) ?? null} date={date} />
+              <VicioRow key={v.id} id={v.id} name={v.name} date={date} stats={vicioStatsById.get(v.id) ?? null} variant="mobile" />
             ))}
           </div>
         )}
@@ -1268,46 +1236,3 @@ function MobileHoy({
   );
 }
 
-function MobileVicioRow({
-  v,
-  stats,
-  date,
-}: {
-  v: { id: string; name: string };
-  stats: (StreakResult & { status: "pending" | "done" | "missed" }) | null;
-  date: string;
-}) {
-  const status = stats?.status ?? "pending";
-  return (
-    <ListCard>
-      <div className="min-w-0 flex-1">
-        <span className={`block truncate text-[15px] ${status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
-          Día sin {v.name}
-        </span>
-        <span className="block truncate text-[10.5px] text-ink-dim">
-          {stats && stats.streak > 0
-            ? `🔥 ${stats.streak} día${stats.streak === 1 ? "" : "s"}${stats.protectors > 0 ? ` · 🛡️ ${stats.protectors}` : ""}`
-            : "sin registros todavía"}
-        </span>
-      </div>
-      <SafeActionButton
-        action={toggleLogToday}
-        fields={{ activityId: v.id, date }}
-        className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[16px] ${
-          status === "done" ? "border-success bg-success text-white" : "border-line text-ink-dim"
-        }`}
-      >
-        ✓
-      </SafeActionButton>
-      <SafeActionButton
-        action={markHabitOccurrence}
-        fields={{ activityId: v.id, date, status: "missed" }}
-        className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[16px] ${
-          status === "missed" ? "border-danger/40 bg-danger/12 text-danger" : "border-line text-ink-dim"
-        }`}
-      >
-        ✗
-      </SafeActionButton>
-    </ListCard>
-  );
-}

@@ -20,6 +20,38 @@ export function dateToISOBogota(d: Date): string {
   return d.toLocaleDateString("en-CA", { timeZone: TZ });
 }
 
+// Límites [inicio, fin) de un día de Bogotá en UTC real — para comparar
+// contra columnas timestamptz (ej. vicio_eventos.occurred_at) que no se
+// pueden truncar a fecha sin arriesgar un off-by-one cerca de medianoche.
+export function bogotaDayRangeUTC(dateISO: string): { start: Date; end: Date } {
+  return {
+    start: new Date(`${dateISO}T00:00:00${BOGOTA_OFFSET}`),
+    end: new Date(`${addDaysISO(dateISO, 1)}T00:00:00${BOGOTA_OFFSET}`),
+  };
+}
+
+// Un Date arbitrario (ej. vicio_eventos.occurred_at) en formato compatible
+// con <input type="datetime-local">, en hora de Bogotá.
+export function dateToDatetimeLocalBogota(d: Date): string {
+  return d
+    .toLocaleString("en-CA", {
+      timeZone: TZ,
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    .replace(", ", "T");
+}
+
+// "Ahora" en Bogotá, mismo formato — valor por defecto editable del
+// campo "hora" al registrar un evento de vicio.
+export function nowForDatetimeLocal(): string {
+  return dateToDatetimeLocalBogota(new Date());
+}
+
 export function nowHHMM(): string {
   return new Date().toLocaleTimeString("en-GB", {
     timeZone: TZ,
