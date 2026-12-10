@@ -80,7 +80,10 @@ export function DayEventRow({
 
   // Descartada (missed/skipped): atenuada — missed con acento rojo suave,
   // skipped en gris (sin rojo), igual tratamiento en MobileDayRow.
-  const rowAccent = status === "missed" ? "#F87171" : status === "skipped" ? "#8E8CA3" : ev.accent;
+  // Hex literal porque el left-border de ListCard necesita un color de
+  // verdad (style inline), no una clase — mismos valores que los tokens
+  // danger/ink-dim de tailwind.config.ts, no inventados.
+  const rowAccent = status === "missed" ? "#F87171" /* danger */ : status === "skipped" ? "#5A5870" /* ink-dim */ : ev.accent;
 
   const content = (
     <>

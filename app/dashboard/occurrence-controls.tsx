@@ -194,10 +194,15 @@ export function OccurrenceButtons({
           onClick={onSkipped}
           disabled={disabled}
           className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[15px] disabled:opacity-50 ${
-            status === "skipped" ? "border-line-strong bg-surface-2 text-ink" : "border-line text-ink-dim"
+            status === "skipped" ? "border-line-strong bg-surface-2 text-ink-dim" : "border-line text-ink-dim"
           }`}
         >
-          ⏭
+          {/* U+FE0E (variation selector texto) — sin esto el emoji ⏭
+              renderiza en color (naranja) en vez del glifo monocromo que
+              puede teñirse con `text-*`, igual que el resto de "⏭︎" del
+              proyecto (defer-button.tsx, extras-section.tsx,
+              actions-card.tsx). */}
+          {"⏭︎"}
         </button>
       )}
     </>
