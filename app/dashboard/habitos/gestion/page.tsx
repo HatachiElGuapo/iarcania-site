@@ -26,7 +26,7 @@ const FREQ_OPTIONS = [
   { value: "semanal", label: "Semanal" },
   { value: "mensual", label: "Mensual" },
   { value: "unica", label: "Única" },
-  { value: "recurrente", label: "Recurrente" },
+  { value: "recurrente", label: "Vicio (sí/no diario)" },
   { value: "trabajo", label: "Trabajo" },
 ];
 const WEEKDAYS = [

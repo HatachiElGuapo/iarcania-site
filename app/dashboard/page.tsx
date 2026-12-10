@@ -14,7 +14,6 @@ import { resolvePlan, type ResolvedBlock, type ResolvedEvent } from "@/lib/plan/
 import { kindInfo } from "@/lib/plan/kinds";
 import { getOrphanActivities, getOrphanPlanBlocks, type OrphanActivity, type OrphanPlanBlock } from "@/lib/plan/orphans";
 import { getPendingMinimumsForPerson, getPendingSecondaryHabits, type PendingMinimumBlock, type PendingSecondaryHabit } from "@/lib/plan/pending";
-import { computeVicioStats, type VicioStats } from "@/lib/habits/vicio-stats";
 import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
 import type { StreakResult } from "@/lib/streak/shared";
@@ -43,7 +42,7 @@ import {
 } from "@/components/ui";
 import { SectionHeader } from "@/components/ui/section-header";
 import { ListCard } from "@/components/ui/list-card";
-import { createActivity, incrementLog, decrementLog } from "./habitos/actions";
+import { createActivity, toggleLogToday, markHabitOccurrence } from "./habitos/actions";
 import { NewTaskPanel } from "./new-task-panel";
 import { NewTaskSheet } from "./new-task-sheet";
 import { DayEventRow } from "./day-event-row";
@@ -147,7 +146,7 @@ export default async function RutinasPage({
   const weekEnd = addDaysISO(date, 7);
   const lookbackStart = addDaysISO(date, -HABIT_LOOKBACK_DAYS);
 
-  const [dayEvents, dailyHabits, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios, viciosLogs] =
+  const [dayEvents, dailyHabits, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios] =
     await Promise.all([
     buildDayEvents(userId, date),
     db
@@ -206,37 +205,46 @@ export default async function RutinasPage({
       )
       .orderBy(tasks.dueDate, tasks.timeDue),
     db
-      .select({ id: activities.id, name: activities.name })
+      .select({ id: activities.id, name: activities.name, createdAt: activities.createdAt })
       .from(activities)
       .where(and(eq(activities.userId, userId), eq(activities.isActive, true), eq(activities.frequency, "recurrente")))
       .orderBy(activities.name),
-    db
-      .select({ activityId: activityLogs.activityId })
-      .from(activityLogs)
-      .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date))),
   ]);
 
-  const viciosCounts = new Map<string, number>();
-  for (const l of viciosLogs) viciosCounts.set(l.activityId, (viciosCounts.get(l.activityId) ?? 0) + 1);
-
-  // Racha de días sin registrar, mejor racha y último registro — todo el
-  // historial (sin recorte por lookback), una sola query extra solo si
-  // hay vicios. Se computa en memoria (lib/habits/vicio-stats.ts), sin
-  // tabla nueva.
+  // Vicios: hábitos sí/no en positivo ("Día sin {nombre}") — ✓ = día
+  // limpio, ✗ = recaí. Misma mecánica de racha/❄️/🛡️ que cualquier otro
+  // hábito diario (lib/habitos/streak.ts), nunca un contador de clicks.
   const vicioIds = vicios.map((v) => v.id);
-  const vicioAllLogs = vicioIds.length
+  const vicioLogs = vicioIds.length
     ? await db
-        .select({ activityId: activityLogs.activityId, date: activityLogs.date })
+        .select({ activityId: activityLogs.activityId, date: activityLogs.date, status: activityLogs.status })
         .from(activityLogs)
-        .where(and(eq(activityLogs.userId, userId), inArray(activityLogs.activityId, vicioIds)))
+        .where(
+          and(
+            eq(activityLogs.userId, userId),
+            inArray(activityLogs.activityId, vicioIds),
+            gte(activityLogs.date, lookbackStart),
+            lte(activityLogs.date, date),
+          ),
+        )
     : [];
-  const vicioDatesById = new Map<string, string[]>();
-  for (const l of vicioAllLogs) {
-    if (!vicioDatesById.has(l.activityId)) vicioDatesById.set(l.activityId, []);
-    vicioDatesById.get(l.activityId)!.push(l.date);
+  const statusByVicio = new Map<string, Map<string, "done" | "missed" | "skipped">>();
+  for (const l of vicioLogs) {
+    if (!statusByVicio.has(l.activityId)) statusByVicio.set(l.activityId, new Map());
+    statusByVicio.get(l.activityId)!.set(l.date, l.status as "done" | "missed" | "skipped");
   }
-  const vicioStatsById = new Map<string, VicioStats>();
-  for (const v of vicios) vicioStatsById.set(v.id, computeVicioStats(vicioDatesById.get(v.id) ?? [], today));
+  const vicioStatsById = new Map<string, StreakResult & { status: "pending" | "done" | "missed" }>();
+  for (const v of vicios) {
+    const createdAt = v.createdAt.toISOString().slice(0, 10);
+    const { streak, protectors, best } = computeDailyStreak(
+      statusByVicio.get(v.id) ?? new Map(),
+      createdAt > lookbackStart ? createdAt : lookbackStart,
+      today,
+      null,
+    );
+    const todayStatus = statusByVicio.get(v.id)?.get(date) ?? "pending";
+    vicioStatsById.set(v.id, { streak, protectors, best, status: todayStatus === "skipped" ? "pending" : todayStatus });
+  }
 
   const events = [...dayEvents.events].sort((a, b) => a.start - b.start);
   const doneToday = events.filter((e) => e.done).length;
@@ -269,7 +277,16 @@ export default async function RutinasPage({
     statusByHabit.get(l.activityId)!.set(l.date, l.status as "done" | "missed" | "skipped");
     if (l.date === date) todayValueByHabit.set(l.activityId, l.value);
   }
-  const createdAtByHabit = new Map(dailyHabits.map((h) => [h.id, h.createdAt.toISOString().slice(0, 10)]));
+  // habitLogs solo trae HABIT_LOOKBACK_DAYS de historial (90) — capar el
+  // arranque de la simulación ahí, igual que el límite de siempre, en vez
+  // de "createdAt" crudo: si no, un hábito viejo caminaría desde antes del
+  // rango que efectivamente se consultó y vería puros 'missed' falsos.
+  const createdAtByHabit = new Map(
+    dailyHabits.map((h) => {
+      const createdAt = h.createdAt.toISOString().slice(0, 10);
+      return [h.id, createdAt > lookbackStart ? createdAt : lookbackStart];
+    }),
+  );
   // weeklyTarget (hábito no diario, ver lib/db/schema/habitos.ts) no entra
   // en la racha diaria "mejor racha" del header — no tiene sentido medir en
   // días algo que se espera saltar de a propósito.
@@ -452,7 +469,6 @@ export default async function RutinasPage({
         habitsView={habitsView}
         habitsDoneToday={habitsDoneToday}
         vicios={vicios}
-        viciosCounts={viciosCounts}
         vicioStatsById={vicioStatsById}
         secondaryGroups={secondaryGroups}
         pendingSecondaryIds={pendingSecondaryIds}
@@ -753,39 +769,43 @@ export default async function RutinasPage({
           <Card title="Vicios" count={vicios.length} flush>
             {vicios.length === 0 ? (
               <p className="px-3.5 py-3 text-xs text-ink-muted">
-                Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Recurrente&quot;, con
-                contador en vez de un simple hecho/no hecho).
+                Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Vicio (sí/no diario)&quot;:
+                ✓ día limpio, ✗ recaída).
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-line">
                 {vicios.map((v) => {
-                  const count = viciosCounts.get(v.id) ?? 0;
                   const stats = vicioStatsById.get(v.id);
+                  const status = stats?.status ?? "pending";
                   return (
                     <div key={v.id} className="flex items-center gap-2.5 px-3.5 py-2">
                       <div className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">{v.name}</span>
+                        <span className={`block truncate text-sm ${status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
+                          Día sin {v.name}
+                        </span>
                         <span className="block truncate text-[10px] text-ink-dim">
-                          {stats?.lastDate
-                            ? `${stats.daysSinceLast} día${stats.daysSinceLast === 1 ? "" : "s"} sin · mejor racha ${stats.bestStreak} · último ${stats.lastDate}`
+                          {stats && stats.streak > 0
+                            ? `🔥 ${stats.streak} día${stats.streak === 1 ? "" : "s"}${stats.protectors > 0 ? ` · 🛡️ ${stats.protectors}` : ""}`
                             : "sin registros todavía"}
                         </span>
                       </div>
                       <SafeActionButton
-                        action={decrementLog}
+                        action={toggleLogToday}
                         fields={{ activityId: v.id, date }}
-                        disabled={count === 0}
-                        className="focus-ring flex h-5 w-5 items-center justify-center rounded border border-line text-[11px] text-ink-dim hover:border-line-strong hover:text-ink disabled:opacity-30"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                          status === "done" ? "border-success bg-success text-white" : "border-line-strong"
+                        }`}
                       >
-                        −
+                        {status === "done" ? "✓" : ""}
                       </SafeActionButton>
-                      <span className="w-5 text-center text-sm font-semibold tabular-nums text-ink">{count}</span>
                       <SafeActionButton
-                        action={incrementLog}
-                        fields={{ activityId: v.id, date }}
-                        className="focus-ring flex h-5 w-5 items-center justify-center rounded border border-line text-[11px] text-ink-dim hover:border-line-strong hover:text-ink"
+                        action={markHabitOccurrence}
+                        fields={{ activityId: v.id, date, status: "missed" }}
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                          status === "missed" ? "border-danger/40 bg-danger/12 text-danger" : "border-line-strong"
+                        }`}
                       >
-                        +
+                        {status === "missed" ? "✗" : ""}
                       </SafeActionButton>
                     </div>
                   );
@@ -795,7 +815,7 @@ export default async function RutinasPage({
             <QuickCapture
               action={createActivity}
               name="name"
-              placeholder="Nuevo vicio a contar…"
+              placeholder="Nuevo vicio…"
               hidden={{ frequency: "recurrente" }}
               submitLabel="+"
             />
@@ -894,8 +914,7 @@ type MobileHoyProps = {
   }[];
   habitsDoneToday: number;
   vicios: { id: string; name: string }[];
-  viciosCounts: Map<string, number>;
-  vicioStatsById: Map<string, VicioStats>;
+  vicioStatsById: Map<string, StreakResult & { status: "pending" | "done" | "missed" }>;
   secondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   pendingSecondaryIds: string[];
   hoyActions: { focus: DayActions["focus"]; others: DayActions["others"] };
@@ -939,7 +958,6 @@ function MobileHoy({
   habitsView,
   habitsDoneToday,
   vicios,
-  viciosCounts,
   vicioStatsById,
   secondaryGroups,
   pendingSecondaryIds,
@@ -1151,26 +1169,20 @@ function MobileHoy({
         <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">Vicios</div>
         {vicios.length === 0 ? (
           <p className="text-[13px] text-ink-muted">
-            Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Recurrente&quot;, con contador
-            en vez de un simple hecho/no hecho).
+            Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Vicio (sí/no diario)&quot;:
+            ✓ día limpio, ✗ recaída).
           </p>
         ) : (
           <div className="flex flex-col gap-1.5">
             {vicios.map((v) => (
-              <MobileVicioRow
-                key={v.id}
-                v={v}
-                count={viciosCounts.get(v.id) ?? 0}
-                stats={vicioStatsById.get(v.id) ?? null}
-                date={date}
-              />
+              <MobileVicioRow key={v.id} v={v} stats={vicioStatsById.get(v.id) ?? null} date={date} />
             ))}
           </div>
         )}
         <QuickCapture
           action={createActivity}
           name="name"
-          placeholder="Nuevo vicio a contar…"
+          placeholder="Nuevo vicio…"
           hidden={{ frequency: "recurrente" }}
           submitLabel="+"
           className="rounded-ui-lg border border-line bg-surface-sunken"
@@ -1217,40 +1229,43 @@ function MobileHoy({
 
 function MobileVicioRow({
   v,
-  count,
   stats,
   date,
 }: {
   v: { id: string; name: string };
-  count: number;
-  stats: VicioStats | null;
+  stats: (StreakResult & { status: "pending" | "done" | "missed" }) | null;
   date: string;
 }) {
+  const status = stats?.status ?? "pending";
   return (
     <ListCard>
       <div className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] text-ink">{v.name}</span>
+        <span className={`block truncate text-[15px] ${status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
+          Día sin {v.name}
+        </span>
         <span className="block truncate text-[10.5px] text-ink-dim">
-          {stats?.lastDate
-            ? `${stats.daysSinceLast} día${stats.daysSinceLast === 1 ? "" : "s"} sin · mejor racha ${stats.bestStreak}`
+          {stats && stats.streak > 0
+            ? `🔥 ${stats.streak} día${stats.streak === 1 ? "" : "s"}${stats.protectors > 0 ? ` · 🛡️ ${stats.protectors}` : ""}`
             : "sin registros todavía"}
         </span>
       </div>
       <SafeActionButton
-        action={decrementLog}
+        action={toggleLogToday}
         fields={{ activityId: v.id, date }}
-        disabled={count === 0}
-        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim disabled:opacity-30"
+        className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[16px] ${
+          status === "done" ? "border-success bg-success text-white" : "border-line text-ink-dim"
+        }`}
       >
-        −
+        ✓
       </SafeActionButton>
-      <span className="w-6 shrink-0 text-center text-[15px] font-semibold tabular-nums text-ink">{count}</span>
       <SafeActionButton
-        action={incrementLog}
-        fields={{ activityId: v.id, date }}
-        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim"
+        action={markHabitOccurrence}
+        fields={{ activityId: v.id, date, status: "missed" }}
+        className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[16px] ${
+          status === "missed" ? "border-danger/40 bg-danger/12 text-danger" : "border-line text-ink-dim"
+        }`}
       >
-        +
+        ✗
       </SafeActionButton>
     </ListCard>
   );

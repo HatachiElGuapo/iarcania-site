@@ -65,9 +65,8 @@ export async function getActivityLog(activityId: string, date: string) {
 
 // Guarda cantidad/nota del log de HOY — si no hay log todavía (el hábito
 // no estaba marcado), lo crea (equivale a marcarlo hecho). Si ya hay uno,
-// lo actualiza en vez de sumar otro — a diferencia de incrementLog (para
-// "recurrentes", donde cada click SÍ es una ocurrencia nueva), acá es un
-// solo valor por día que se corrige, no se acumula.
+// lo actualiza en vez de sumar otro: un solo valor por día que se
+// corrige, no se acumula.
 export async function updateActivityLog(formData: FormData) {
   const userId = await requireUserId();
   const activityId = String(formData.get("activityId") || "");
@@ -520,44 +519,9 @@ export async function markHabitOccurrence(
   return { status: requested };
 }
 
-// Contador (para "vicios" u otros hábitos frequency='recurrente'): cada
-// click suma una fila nueva — el conteo del día es la cantidad de filas,
-// no un booleano. decrementLog quita la última en vez de todo el día, para
-// poder corregir un +1 de más sin perder el resto.
-export async function incrementLog(formData: FormData) {
-  const userId = await requireUserId();
-  const activityId = String(formData.get("activityId") || "");
-  const date = String(formData.get("date") || "");
-  if (!activityId || !date) throw new Error("Faltan datos");
-  assertNotFutureDate(date);
-
-  await db.insert(activityLogs).values({ userId, activityId, date });
-
-  revalidateAll();
-}
-
-export async function decrementLog(formData: FormData) {
-  const userId = await requireUserId();
-  const activityId = String(formData.get("activityId") || "");
-  const date = String(formData.get("date") || "");
-  if (!activityId || !date) throw new Error("Faltan datos");
-  assertNotFutureDate(date);
-
-  const [last] = await db
-    .select({ id: activityLogs.id })
-    .from(activityLogs)
-    .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)))
-    .orderBy(desc(activityLogs.createdAt))
-    .limit(1);
-  if (last) await db.delete(activityLogs).where(eq(activityLogs.id, last.id));
-
-  revalidateAll();
-}
-
-// Botones +100/+200/−100 de un hábito con meta ("1000 saltos"): un solo log
-// por día que se corrige en el acto (no una fila por click, a diferencia de
-// incrementLog/decrementLog de arriba, que son para "recurrentes"). Si el
-// nuevo valor cruza la meta hacia arriba o hacia abajo, pasa por
+// Botones +100/+200/−100 de un hábito con meta ("1000 saltos"): un solo
+// log por día que se corrige en el acto. Si el nuevo valor cruza la meta
+// hacia arriba o hacia abajo, pasa por
 // applyHabitToggle para que la cascada (padre/bloque, felicitación) se
 // dispare igual que con el checkbox — después se reescribe `value` con el
 // total real (puede pasarse de la meta, eso es válido), porque

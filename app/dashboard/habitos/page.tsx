@@ -7,14 +7,14 @@ import { Segmented, EmptyState, Button, cx, ListCard } from "@/components/ui";
 import { currentWorkItem } from "@/lib/habitos/work-queue";
 import { listScriptOptions, type ScriptOption } from "@/lib/scripts-picker";
 import { listBookOptions, type BookOption } from "@/lib/books-picker";
-import { toggleLogTodayVoid, incrementLog, decrementLog } from "./actions";
+import { toggleLogTodayVoid } from "./actions";
 
 const FREQ_TABS: { id: string; label: string }[] = [
   { id: "diaria", label: "Diarios" },
   { id: "semanal", label: "Semanales" },
   { id: "mensual", label: "Mensuales" },
   { id: "unica", label: "Únicos" },
-  { id: "recurrente", label: "Recurrentes" },
+  { id: "recurrente", label: "Vicios" },
   { id: "trabajo", label: "Trabajo" },
 ];
 
@@ -57,9 +57,6 @@ export default async function HabitosPage({
   const doneCount = habits.filter((h) => doneToday.has(h.id)).length;
   const pct = habits.length ? Math.round((doneCount / habits.length) * 100) : 0;
 
-  // "Recurrentes" (ej. vicios) es contador, no booleano: cada fila de
-  // activityLogs es una ocurrencia — el conteo del día es cuántas filas hay
-  // para ese hábito, no si hay al menos una.
   const countByHabit = new Map<string, number>();
   for (const l of todayLogs) countByHabit.set(l.activityId, (countByHabit.get(l.activityId) ?? 0) + 1);
 
@@ -287,28 +284,6 @@ function HabitRow({
   scripts?: ScriptOption[];
   books?: BookOption[];
 }) {
-  if (freq === "recurrente") {
-    return (
-      <div className="flex items-center gap-3 rounded-ui border border-line bg-surface px-3.5 py-2">
-        <span className="flex-1 text-sm text-ink">{h.name}</span>
-        <form action={decrementLog}>
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <Button type="submit" variant="secondary" size="sm" disabled={count === 0}>
-            −
-          </Button>
-        </form>
-        <span className="w-6 text-center text-sm font-semibold tabular-nums text-ink">{count}</span>
-        <form action={incrementLog}>
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <Button type="submit" variant="secondary" size="sm">
-            +
-          </Button>
-        </form>
-      </div>
-    );
-  }
   if (freq === "trabajo") {
     return (
       <div className="flex items-start gap-3 rounded-ui border border-line bg-surface px-3.5 py-2">
@@ -398,35 +373,6 @@ function MobileHabitRow({
         </form>
         <WorkItemBody h={h} workItem={workItem} itemsTotal={itemsTotal} totalDone={totalDone} scripts={scripts} books={books} />
         {h.horaSugerida && <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-      </ListCard>
-    );
-  }
-  if (freq === "recurrente") {
-    return (
-      <ListCard>
-        <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{h.name}</span>
-        <form action={decrementLog}>
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <button
-            type="submit"
-            disabled={count === 0}
-            className="focus-ring flex h-9 w-9 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim disabled:opacity-30"
-          >
-            −
-          </button>
-        </form>
-        <span className="w-6 shrink-0 text-center text-[15px] font-semibold tabular-nums text-ink">{count}</span>
-        <form action={incrementLog}>
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <button
-            type="submit"
-            className="focus-ring flex h-9 w-9 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim"
-          >
-            +
-          </button>
-        </form>
       </ListCard>
     );
   }
