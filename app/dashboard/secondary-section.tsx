@@ -106,15 +106,14 @@ function SecondaryRow({
   const [collapsed, setCollapsed] = useState(node.children.length > 0 && node.done);
   const toast = useToast();
   const hasChildren = node.children.length > 0;
-  // Solo ✗/⏭ — el ✓ sigue por SafeActionButton+cascadeDoneLocal (cascada
-  // real a descendientes/ancestros), igual que en habit-tree-dnd.tsx.
+  // Solo ✗ (sin ⏭ — hábitos solo tienen ✓/✗) — el ✓ sigue por
+  // SafeActionButton+cascadeDoneLocal (cascada real a descendientes/
+  // ancestros), igual que en habit-tree-dnd.tsx.
   const {
     status: nodeStatus,
     pending: markPending,
     tapMissed,
-    tapSkipped,
     canMissed,
-    canSkipped,
   } = useHabitOccurrenceControls(node.activityId, date, node.status);
 
   function onResult(result: unknown) {
@@ -181,7 +180,7 @@ function SecondaryRow({
             </div>
             <div className="flex items-center gap-1.5">
               <CounterControls activityId={node.activityId} countSteps={node.countSteps} date={date} onChanged={onCounterResult} />
-              <OccurrenceButtons status={nodeStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={markPending} />
+              <OccurrenceButtons status={nodeStatus} canMissed={canMissed} onMissed={tapMissed} disabled={markPending} />
             </div>
           </div>
         ) : (
@@ -208,7 +207,7 @@ function SecondaryRow({
                 {node.name}
               </span>
             </SafeActionButton>
-            <OccurrenceButtons status={nodeStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={markPending} />
+            <OccurrenceButtons status={nodeStatus} canMissed={canMissed} onMissed={tapMissed} disabled={markPending} />
           </>
         )}
       </div>

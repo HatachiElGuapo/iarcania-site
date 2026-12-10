@@ -230,18 +230,18 @@ function HabitRow({
     id: item.id,
   });
   const toast = useToast();
-  // Solo para ✗/⏭ — el ✓ sigue por SafeActionButton+cascadeDoneLocal
-  // (abajo) porque ESE sí cascada a descendientes/ancestros, igual que
-  // el servidor. Marcar ✗/⏭ en un hijo es a propósito independiente: no
-  // afecta a su padre ni a sus hermanos (ver docs/2026-12-10-estados-
-  // actividad.md) — por eso no necesita la misma cascada local.
+  // Solo para ✗ (sin ⏭ a propósito — hábitos solo tienen ✓/✗, el ❄️
+  // gratis y los protectores cubren los días malos) — el ✓ sigue por
+  // SafeActionButton+cascadeDoneLocal (abajo) porque ESE sí cascada a
+  // descendientes/ancestros, igual que el servidor. Marcar ✗ en un hijo
+  // es a propósito independiente: no afecta a su padre ni a sus
+  // hermanos (ver docs/2026-12-10-estados-actividad.md) — por eso no
+  // necesita la misma cascada local.
   const {
     status: nodeStatus,
     pending: markPending,
     tapMissed,
-    tapSkipped,
     canMissed,
-    canSkipped,
   } = useHabitOccurrenceControls(node.activityId, date, node.status);
 
   function onHabitResult(result: unknown) {
@@ -351,14 +351,7 @@ function HabitRow({
             )}
           </SafeActionButton>
         )}
-        <OccurrenceButtons
-          status={nodeStatus}
-          canMissed={canMissed}
-          canSkipped={canSkipped}
-          onMissed={tapMissed}
-          onSkipped={tapSkipped}
-          disabled={markPending}
-        />
+        <OccurrenceButtons status={nodeStatus} canMissed={canMissed} onMissed={tapMissed} disabled={markPending} />
         <HabitNodeMenu date={date} blockId={blockId} node={node} depth={(depth + 1) as 1 | 2 | 3} allNodes={allNodes} />
       </div>
     </div>

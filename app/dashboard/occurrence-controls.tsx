@@ -18,12 +18,11 @@ function toFormData(fields: Record<string, string>): FormData {
 }
 
 // Núcleo compartido por los dos hooks de abajo — estado optimista de UNA
-// ocurrencia (✓/✗/⏭): se setea ANTES de llamar a la Server Action,
-// revertido si falla, igual que el resto del dashboard. El toast
-// "Marcada como no hecha/Salteada por hoy · Deshacer" solo se pasa al
-// ENTRAR a missed/skipped (nunca al salir) — Deshacer reusa la misma
-// acción que ya se auto-togglea a pendiente al recibir su propio estado
-// otra vez.
+// ocurrencia (✓/✗[/⏭ solo tareas]): se setea ANTES de llamar a la Server
+// Action, revertido si falla, igual que el resto del dashboard. El toast
+// "Marcada como no hecha/Hoy no · Deshacer" solo se pasa al ENTRAR a
+// missed/skipped (nunca al salir) — Deshacer reusa la misma acción que
+// ya se auto-togglea a pendiente al recibir su propio estado otra vez.
 function useOccurrenceRunner(initialStatus: OccurrenceStatus) {
   const [status, setStatus] = useState<OccurrenceStatus>(initialStatus);
   useEffect(() => setStatus(initialStatus), [initialStatus]);
@@ -76,8 +75,9 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus) {
 
 // Para una fila de AgendaEvent — "Tu día" (DayEventRow/MobileDayRow).
 // Soporta habito/tarea/bloque de Plan, cada uno con sus propias reglas
-// (ver lib/plan/primary-action.ts: tareas no tienen "missed", citas/notas
-// no tienen ninguno de los dos).
+// (ver lib/plan/primary-action.ts): hábitos y bloques de Plan solo
+// tienen ✓/✗ (el ❄️ gratis y los protectores cubren los días malos);
+// "Hoy no" (⏭) es exclusivo de tareas. citas/notas no tienen ninguno.
 export function useOccurrenceControls(ev: AgendaEvent, date: string) {
   const { status, pending, run } = useOccurrenceRunner(ev.status);
   const liveEv = { ...ev, done: status === "done", status };
@@ -94,8 +94,8 @@ export function useOccurrenceControls(ev: AgendaEvent, date: string) {
   }
   function tapSkipped() {
     const wasSkipped = status === "skipped";
-    run(skippedActionFor(liveEv, date, status), wasSkipped ? "pending" : "skipped", {
-      undoMessage: wasSkipped ? null : "Salteada por hoy",
+    run(skippedActionFor(liveEv, date), wasSkipped ? "pending" : "skipped", {
+      undoMessage: wasSkipped ? null : "Hoy no",
       undoSpec: wasSkipped ? undefined : clearActionFor(liveEv, date, "skipped"),
     });
   }
@@ -107,29 +107,19 @@ export function useOccurrenceControls(ev: AgendaEvent, date: string) {
     tapMissed,
     tapSkipped,
     canMissed: !!missedActionFor(liveEv, date, status),
-    canSkipped: !!skippedActionFor(liveEv, date, status),
+    canSkipped: !!skippedActionFor(liveEv, date),
   };
 }
 
-// Para un hábito por su activityId directo — habits-card.tsx,
+// Para un hábito por su activityId directo — habits-card.tsx, vicios,
 // /dashboard/habitos y los nodos del árbol de sub-hábitos
 // (HabitTreeDnd/MobileSubHabits). Mismas Server Actions que "Tu día"
 // (toggleLogToday/markHabitOccurrence) y el mismo toast — un hábito
 // marcado acá se ve igual al recargar en cualquiera de los otros
-// lugares, porque todos leen la misma fila de activity_logs.
-// `allowSkip=false` para vicios (solo ✓/✗, sin ⏭).
-export function useHabitOccurrenceControls(
-  activityId: string,
-  date: string,
-  initialStatus: OccurrenceStatus,
-  opts: { allowSkip?: boolean } = {},
-) {
-  const allowSkip = opts.allowSkip ?? true;
+// lugares, porque todos leen la misma fila de activity_logs. Solo ✓/✗ —
+// ningún hábito (ni vicio) tiene "Hoy no", eso es exclusivo de tareas.
+export function useHabitOccurrenceControls(activityId: string, date: string, initialStatus: OccurrenceStatus) {
   const { status, pending, run } = useOccurrenceRunner(initialStatus);
-
-  function markSpec(st: "missed" | "skipped"): ActionSpec {
-    return { action: markHabitOccurrence, fields: { activityId, date, status: st } };
-  }
 
   function tapPrimary() {
     run({ action: toggleLogToday, fields: { activityId, date } }, status === "done" ? "pending" : "done", {
@@ -138,38 +128,33 @@ export function useHabitOccurrenceControls(
   }
   function tapMissed() {
     const wasMissed = status === "missed";
-    run(markSpec("missed"), wasMissed ? "pending" : "missed", {
+    const spec: ActionSpec = { action: markHabitOccurrence, fields: { activityId, date, status: "missed" } };
+    run(spec, wasMissed ? "pending" : "missed", {
       undoMessage: wasMissed ? null : "Marcada como no hecha",
-      undoSpec: wasMissed ? undefined : markSpec("missed"),
-    });
-  }
-  function tapSkipped() {
-    if (!allowSkip) return;
-    const wasSkipped = status === "skipped";
-    run(markSpec("skipped"), wasSkipped ? "pending" : "skipped", {
-      undoMessage: wasSkipped ? null : "Salteada por hoy",
-      undoSpec: wasSkipped ? undefined : markSpec("skipped"),
+      undoSpec: wasMissed ? undefined : spec,
     });
   }
 
-  return { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed: true, canSkipped: allowSkip };
+  return { status, pending, tapPrimary, tapMissed, canMissed: true };
 }
 
-// Botones ✗/⏭ — 44px, mismo patrón visual en escritorio y móvil. No pide
-// motivo ni confirmación: un toque alcanza.
+// Botones ✗[/⏭] — 44px, mismo patrón visual en escritorio y móvil. No
+// pide motivo ni confirmación: un toque alcanza. `canSkipped`/`onSkipped`
+// son opcionales porque la mayoría de los llamadores (hábitos, vicios,
+// bloques de Plan) nunca tienen ⏭ — solo "Tu día" lo pasa, para tareas.
 export function OccurrenceButtons({
   status,
   canMissed,
-  canSkipped,
+  canSkipped = false,
   onMissed,
   onSkipped,
   disabled,
 }: {
   status: OccurrenceStatus;
   canMissed: boolean;
-  canSkipped: boolean;
+  canSkipped?: boolean;
   onMissed: () => void;
-  onSkipped: () => void;
+  onSkipped?: () => void;
   disabled?: boolean;
 }) {
   return (
@@ -187,10 +172,10 @@ export function OccurrenceButtons({
           ✗
         </button>
       )}
-      {canSkipped && (
+      {canSkipped && onSkipped && (
         <button
           type="button"
-          aria-label="La salté"
+          aria-label="Hoy no"
           onClick={onSkipped}
           disabled={disabled}
           className={`focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-ui border text-[15px] disabled:opacity-50 ${

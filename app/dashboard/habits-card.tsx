@@ -107,7 +107,7 @@ function HabitRow({
   onCounterChanged: (id: string, value: number, done: boolean, toastMessage: string | null) => void;
 }) {
   const toast = useToast();
-  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useHabitOccurrenceControls(
+  const { status, pending, tapPrimary, tapMissed, canMissed } = useHabitOccurrenceControls(
     h.id,
     date,
     h.status,
@@ -144,14 +144,7 @@ function HabitRow({
             {h.unit ? ` ${h.unit}` : ""}
           </span>
           <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
-          <OccurrenceButtons
-            status={status}
-            canMissed={canMissed}
-            canSkipped={canSkipped}
-            onMissed={tapMissed}
-            onSkipped={tapSkipped}
-            disabled={pending}
-          />
+          <OccurrenceButtons status={status} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
           <div
@@ -200,14 +193,7 @@ function HabitRow({
           <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
         </>
       )}
-      <OccurrenceButtons
-        status={status}
-        canMissed={canMissed}
-        canSkipped={canSkipped}
-        onMissed={tapMissed}
-        onSkipped={tapSkipped}
-        disabled={pending}
-      />
+      <OccurrenceButtons status={status} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
     </div>
   );
 }
@@ -217,7 +203,7 @@ function HabitRow({
 // shell que SecondaryCard, CompactModalCard) con: arriba, racha
 // actual/mejor racha/protectores y los próximos hitos de racha (3/7/14/
 // 21/30/60/100 — ver lib/plan/praise.ts) con cuánto falta; debajo, la
-// lista completa de hábitos de hoy con sus botones ✓/✗/⏭ (useHabitOccurrenceControls,
+// lista completa de hábitos de hoy con sus botones ✓/✗ (useHabitOccurrenceControls,
 // mismo componente que usa "Tu día"), "Ver rachas →", "+ Nuevo hábito".
 // El estado local (habitsView) se resincroniza con las props en cada
 // render del server.

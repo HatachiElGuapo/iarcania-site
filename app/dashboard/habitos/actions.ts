@@ -476,22 +476,22 @@ export async function toggleLogToday(formData: FormData): Promise<{
   return { done, toastMessage, reminder: cascade.reminder };
 }
 
-// Marca la ocurrencia de HOY de este hábito como "no lo hice" (missed) o
-// "la salté" (skipped) — independiente de applyHabitToggle a propósito: a
-// diferencia de marcar hecho, esto NO cascada a padres ni al bloque de
-// Plan que lo enlaza (decisión de alcance, ver docs/2026-12-10-estados-
-// actividad.md) — solo cambia esta fila de activity_logs. Tocar de nuevo
+// Marca la ocurrencia de HOY de este hábito como "no lo hice" (missed)
+// — independiente de applyHabitToggle a propósito: a diferencia de
+// marcar hecho, esto NO cascada a padres ni al bloque de Plan que lo
+// enlaza (decisión de alcance, ver docs/2026-12-10-estados-actividad.md).
+// Sin "saltado" (⏭) a propósito — hábitos/vicios/bloques de Plan solo
+// tienen ✓/✗, el ❄️ gratis y los protectores ya cubren los días malos
+// (⏭ queda exclusivo de tareas, vía toggleTaskSkipToday). Tocar de nuevo
 // el estado activo la vuelve a 'pending' (borra la fila). Si había
 // progreso parcial de un contador, se conserva en `value` — solo cambia
 // `status`.
-export async function markHabitOccurrence(
-  formData: FormData,
-): Promise<{ status: "pending" | "missed" | "skipped" }> {
+export async function markHabitOccurrence(formData: FormData): Promise<{ status: "pending" | "missed" }> {
   const userId = await requireUserId();
   const activityId = String(formData.get("activityId") || "");
   const date = String(formData.get("date") || "");
   const requested = String(formData.get("status") || "");
-  if (!activityId || !date || (requested !== "missed" && requested !== "skipped")) throw new Error("Faltan datos");
+  if (!activityId || !date || requested !== "missed") throw new Error("Faltan datos");
   assertNotFutureDate(date);
 
   const [existing] = await db

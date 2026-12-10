@@ -58,22 +58,18 @@ export function missedActionFor(
   return null;
 }
 
-// "La salté" (⏭) — neutral, sale del conteo del día. Tareas sí la tienen
-// ("Hoy no", vive en task_today_skips, nunca toca tasks.status); citas y
-// notas, no.
+// "Hoy no" (⏭) — SOLO tareas, neutral, sale del conteo del día
+// ("Hoy no", vive en task_today_skips, nunca toca tasks.status). Hábitos,
+// vicios y bloques de Plan ya no tienen ⏭ (decisión explícita: el ❄️
+// gratis y los protectores ya cubren los días malos) — solo ✓/✗. La
+// función de racha sigue soportando 'skipped' para leer el historial
+// viejo de plan_checks que ya lo tenía antes de este cambio.
 export function skippedActionFor(
   ev: AgendaEvent,
   date: string,
-  status: OccurrenceStatus,
 ): { action: RowAction; fields: Record<string, string> } | null {
-  if ((ev.kind === "habit" || (ev.kind === "block" && ev.itemType === "habito")) && ev.itemId) {
-    return { action: markHabitOccurrence, fields: { activityId: ev.itemId, date, status: "skipped" } };
-  }
   if (ev.kind === "block" && ev.itemType === "task" && ev.itemId) {
     return { action: toggleTaskSkipToday, fields: { taskId: ev.itemId, date } };
-  }
-  if (ev.kind === "plan") {
-    return { action: setCheck, fields: { date, blockId: ev.refId, status: status === "skipped" ? "" : "skipped" } };
   }
   return null;
 }
@@ -87,6 +83,6 @@ export function clearActionFor(
   status: OccurrenceStatus,
 ): { action: RowAction; fields: Record<string, string> } | null {
   if (status === "missed") return missedActionFor(ev, date, status);
-  if (status === "skipped") return skippedActionFor(ev, date, status);
+  if (status === "skipped") return skippedActionFor(ev, date);
   return null;
 }

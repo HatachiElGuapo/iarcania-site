@@ -69,12 +69,12 @@ export function WorkItemBody({
   );
 }
 
-// ✓/✗/⏭ de un hábito en /dashboard/habitos — mismo hook y mismo
+// ✓/✗ de un hábito en /dashboard/habitos — mismo hook y mismo
 // componente de botones que "Tu día" (occurrence-controls.tsx) y la
 // tarjeta "Hábitos" del dashboard: misma Server Action, mismo toast con
 // Deshacer, así que marcar en cualquiera de los tres lugares se refleja
 // en los demás al recargar (todos leen la misma fila de activity_logs).
-// Vicios (freq='recurrente') solo tienen ✓/✗, sin ⏭.
+// Sin "Hoy no" (⏭) a propósito — eso es exclusivo de tareas.
 export function HabitRow({
   h,
   freq,
@@ -96,12 +96,7 @@ export function HabitRow({
   scripts?: ScriptOption[];
   books?: BookOption[];
 }) {
-  const { status: liveStatus, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useHabitOccurrenceControls(
-    h.id,
-    date,
-    status,
-    { allowSkip: freq !== "recurrente" },
-  );
+  const { status: liveStatus, pending, tapPrimary, tapMissed, canMissed } = useHabitOccurrenceControls(h.id, date, status);
   const done = liveStatus === "done";
 
   if (freq === "trabajo") {
@@ -121,7 +116,7 @@ export function HabitRow({
         </button>
         <WorkItemBody h={h} workItem={workItem} itemsTotal={itemsTotal} totalDone={totalDone} scripts={scripts} books={books} />
         {h.horaSugerida && <span className="shrink-0 text-xs tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-        <OccurrenceButtons status={liveStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={pending} />
+        <OccurrenceButtons status={liveStatus} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
       </div>
     );
   }
@@ -143,7 +138,7 @@ export function HabitRow({
         {h.name}
       </span>
       {h.horaSugerida && <span className="text-xs tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-      <OccurrenceButtons status={liveStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={pending} />
+      <OccurrenceButtons status={liveStatus} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
     </div>
   );
 }
@@ -172,12 +167,7 @@ export function MobileHabitRow({
   scripts?: ScriptOption[];
   books?: BookOption[];
 }) {
-  const { status: liveStatus, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useHabitOccurrenceControls(
-    h.id,
-    date,
-    status,
-    { allowSkip: freq !== "recurrente" },
-  );
+  const { status: liveStatus, pending, tapPrimary, tapMissed, canMissed } = useHabitOccurrenceControls(h.id, date, status);
   const done = liveStatus === "done";
 
   if (freq === "trabajo") {
@@ -197,7 +187,7 @@ export function MobileHabitRow({
         </button>
         <WorkItemBody h={h} workItem={workItem} itemsTotal={itemsTotal} totalDone={totalDone} scripts={scripts} books={books} />
         {h.horaSugerida && <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-        <OccurrenceButtons status={liveStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={pending} />
+        <OccurrenceButtons status={liveStatus} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
       </ListCard>
     );
   }
@@ -219,7 +209,7 @@ export function MobileHabitRow({
         {h.name}
       </span>
       {h.horaSugerida && <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-      <OccurrenceButtons status={liveStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={pending} />
+      <OccurrenceButtons status={liveStatus} canMissed={canMissed} onMissed={tapMissed} disabled={pending} />
     </ListCard>
   );
 }

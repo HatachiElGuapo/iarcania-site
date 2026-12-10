@@ -1,9 +1,15 @@
-# Estados de actividad (✓ / ✗ / ⏭) — 10 dic 2026
+# Estados de actividad (✓ / ✗[/⏭ solo tareas]) — 10 dic 2026
 
-Rama: `feat/estados-habitos`. Permite marcar cualquier actividad del
-dashboard principal como **no lo hice** (✗) o **la salté** (⏭), además de
-**hecho** (✓) — para poder, a media mañana, quedarse solo con lo que
-todavía falta hacer.
+Rama: `feat/estados-habitos`. Permite marcar una actividad del dashboard
+principal como **no lo hice** (✗), además de **hecho** (✓) — para poder,
+a media mañana, quedarse solo con lo que todavía falta hacer.
+
+**Cambio de decisión (11 dic):** ⏭ ("la salté") se sacó de hábitos,
+vicios y bloques de Plan — solo quedan ✓/✗ ahí. El ❄️ gratis y los
+protectores (ver más abajo) ya cubren los días malos sin necesitar un
+tercer estado activo; agregar ⏭ encima era redundante. **Tareas**
+mantienen su "Hoy no" (⏭) tal cual, porque no tienen ❄️/🛡️ ni racha —
+es su única forma de sacar algo del día sin tocar `tasks.status`.
 
 ## Estados
 
@@ -12,9 +18,13 @@ Por ocurrencia (día), no por actividad:
 - **Pendiente** — default, sin fila en la tabla de registro.
 - **Hecho (✓)** — como ya existía.
 - **No lo hice (✗)** — cuenta como fallo: baja el % de cumplimiento del
-  día y rompe la racha (salvo ❄️/🛡️, ver abajo).
-- **Saltado (⏭)** — neutral: sale del denominador del día, como si la
-  actividad no hubiera estado planeada. No rompe ni suma racha.
+  día y rompe la racha (salvo ❄️/🛡️, ver abajo). Hábitos, vicios y
+  bloques de Plan.
+- **Saltado / "Hoy no" (⏭)** — **solo tareas**. Neutral: sale del
+  denominador del día, como si no hubiera estado planeada. No existe
+  como botón para hábitos/vicios/bloques de Plan (ver arriba), aunque
+  `plan_checks` y la función de racha siguen soportando `'skipped'`
+  internamente para el historial viejo que ya lo tenía.
 
 Tocar el botón del estado activo de nuevo vuelve a "pendiente" (sin pedir
 motivo ni confirmación). Guardado optimista: estado local primero,
@@ -24,47 +34,75 @@ Server Action después, revertido si falla.
 mismo hook, misma Server Action, mismo toast con Deshacer; marcar en uno
 se ve reflejado en los demás al recargar, porque todos leen la misma fila
 de `activity_logs`/`plan_checks`):
-- "Tu día" (`DayEventRow`/`MobileDayRow`) — hábito, tarea, bloque de Plan.
-- Tarjeta "Hábitos" del dashboard (`habits-card.tsx`).
+- "Tu día" (`DayEventRow`/`MobileDayRow`) — hábito, tarea (✓/✗/⏭), bloque
+  de Plan (✓/✗).
+- Tarjeta "Hábitos" del dashboard (`habits-card.tsx`) — ✓/✗.
 - `/dashboard/habitos` — las 6 pestañas de frecuencia (`habit-row.tsx`,
-  componente cliente nuevo porque la página es un Server Component).
-- Árbol de sub-hábitos dentro de un bloque/padre (`habit-tree-dnd.tsx`,
-  usado tanto por escritorio como por `MobileSubHabits`/
-  `SubHabitsDropdown`) — marcar ✗/⏭ en un hijo es independiente de su
-  padre/hermanos, igual que no cascada en ningún otro lugar.
+  componente cliente nuevo porque la página es un Server Component) —
+  ✓/✗.
+- Árbol de sub-hábitos dentro de un bloque/padre, y los secundarios
+  (`habit-tree-dnd.tsx`/`secondary-section.tsx`) — ✓/✗, marcar ✗ en un
+  hijo es independiente de su padre/hermanos, igual que no cascada en
+  ningún otro lugar.
+
+`OccurrenceButtons` (el componente de botones compartido) recibe
+`canSkipped`/`onSkipped` como props **opcionales** — solo "Tu día" los
+pasa, y solo surten efecto para tareas (`skippedActionFor` en
+`lib/plan/primary-action.ts` devuelve `null` para hábitos/Plan).
+`useHabitOccurrenceControls` (el hook por `activityId` directo) ni
+siquiera tiene `tapSkipped`/`canSkipped` — no existe la opción a ese
+nivel para ningún llamador de hábitos.
 
 ## Dónde vive cada estado
 
 No hay una tabla nueva genérica — se extendió cada tabla de registro que
 ya existía:
 
-| Fuente | Tabla | Estado |
-|---|---|---|
-| Hábitos (incl. vicios) | `activity_logs.status` | `done` \| `missed` \| `skipped` |
-| Bloques de Plan | `plan_checks.status` | `done` \| `missed` \| `skipped` (ya tenía done/skipped) |
-| Tareas | `task_today_skips` (tabla nueva) | solo "Hoy no" — nunca toca `tasks.status` |
+| Fuente | Tabla | Estado | Botón ⏭ |
+|---|---|---|---|
+| Hábitos (incl. vicios) | `activity_logs.status` | `done` \| `missed` (`skipped` ya no se escribe desde la UI, pero la columna lo sigue permitiendo) | No |
+| Bloques de Plan | `plan_checks.status` | `done` \| `missed` \| `skipped` | No (ver nota abajo) |
+| Tareas | `task_today_skips` (tabla nueva) | solo "Hoy no" — nunca toca `tasks.status` | Sí |
 
 `activity_logs` suma además un índice único `(activity_id, date)` — una
 sola fila por hábito/día (antes los "vicios" podían tener varias, una
 por click).
 
+**Nota sobre `plan_checks` y 'skipped':** la Server Action `setCheck`/
+`applyBlockCheck` SIGUE aceptando `status='skipped'` a nivel de código —
+no se restringió ahí a propósito, porque un botón **pre-existente** y
+sin relación con esta feature (`PlanSkipButton` en
+`app/dashboard/plan/block-check.tsx`, usado en el panel "Pendientes de
+ayer" de `app/dashboard/page.tsx`/`household-section.tsx` para
+descartar un recordatorio de Plan vencido) todavía lo necesita. Lo que
+se quitó es el CAMINO NUEVO: `skippedActionFor()` en
+`lib/plan/primary-action.ts` devuelve `null` para bloques de Plan, así
+que el botón ⏭ de "Tu día" (`OccurrenceButtons`) nunca llega a
+ofrecerse para un bloque — pero la capacidad de la Server Action sigue
+ahí para ese otro botón, que no es parte de este cambio.
+
 ## Decisiones de alcance
 
+- **Hábitos, vicios y bloques de Plan: solo ✓/✗.** Sin ⏭ — el ❄️ gratis
+  y los protectores (ver racha más abajo) ya cubren los días malos sin
+  necesitar un tercer estado. `useHabitOccurrenceControls` no expone
+  `tapSkipped`/`canSkipped` en absoluto.
 - **Vicios** (`frequency='recurrente'`) dejaron de ser contadores de
   clicks: ahora son hábitos sí/no en positivo ("Día sin {nombre}"), con
-  ✓/✗ (sin ⏭) y la misma racha/❄️/🛡️ que cualquier hábito diario. El
-  valor `frequency='recurrente'` se mantiene como identificador (sigue
+  la misma racha/❄️/🛡️ que cualquier hábito diario. El valor
+  `frequency='recurrente'` se mantiene como identificador (sigue
   excluido del chequeo de huérfanos de Plan), solo cambió el
   comportamiento. El renombrado de cada actividad ("Fumar" → "Día sin
   fumar") es manual, desde Gestión — no se hizo en la migración de datos.
 - **Tareas**: solo tienen "Hoy no" (⏭), neutral, de un solo día — nunca
   "missed". Marcar ✗ no tiene sentido para una tarea no recurrente (ya
-  existe "vencida"/overdue para eso).
-- **Marcar ✗/⏭ en un hábito NO cascada** a su padre (árbol anidado) ni al
+  existe "vencida"/overdue para eso), y no tienen ❄️/🛡️/racha que
+  vuelva innecesario el ⏭.
+- **Marcar ✗ en un hábito NO cascada** a su padre (árbol anidado) ni al
   bloque de Plan que lo enlaza — a diferencia de marcar ✓, que sí
   cascada (comportamiento de siempre). Solo cambia la fila de ESE
   hábito.
-- **Recurrentes**: marcar ✗/⏭ afecta solo la ocurrencia de HOY. La regla
+- **Recurrentes**: marcar ✗ afecta solo la ocurrencia de HOY. La regla
   de recurrencia (`activities.dias_semana`, plantilla de Plan) nunca se
   toca — mañana la actividad vuelve a aparecer normal.
 
@@ -80,9 +118,13 @@ los tenía) y Plan (`lib/plan/streak-pure.ts`, que ya los tenía).
 - Cada fallo consecutivo ADICIONAL gasta 1 protector (máx. 2); sin
   protector, la racha se rompe a 0 y el ❄️ gratis vuelve a estar
   disponible.
-- Saltado (⏭) es invisible para esta mecánica: no es un fallo, no
-  recarga nada, y no corta la secuencia de "consecutivos" (fallo →
-  saltado → fallo = 2 fallos seguidos).
+- Saltado (`'skipped'`) es invisible para esta mecánica: no es un
+  fallo, no recarga nada, y no corta la secuencia de "consecutivos"
+  (fallo → saltado → fallo = 2 fallos seguidos). Ya no hay botón para
+  generar un `'skipped'` nuevo en hábitos/Plan (ver "Decisiones de
+  alcance") — esta regla sigue existiendo para el historial viejo de
+  `plan_checks` y para `PlanSkipButton` (el botón pre-existente,
+  ajeno a esta feature, que sí sigue escribiendo `'skipped'`).
 - +1 protector cada 3 días buenos consecutivos (tope 2). Un fallo
   (incluso el gratis) reinicia ese contador; uno saltado no.
 - El día de hoy nunca cuenta como fallo hasta que termine.
@@ -353,13 +395,14 @@ filas), índice único aplicado sin conflicto, dos pasadas de
 **Pendiente de probar en navegador** (dev server corriendo contra la
 copia local, `http://localhost:3000`, login con usuario/contraseña reales
 de producción — la copia trae el hash real):
-- Marcar/desmarcar cada estado (✓/✗/⏭) desde "Tu día", tarea, vicio y
-  bloque de Plan.
+- Marcar/desmarcar ✓/✗ en hábito, vicio y bloque de Plan; ✓/✗/⏭ en
+  tarea (confirmar que ⏭ NO aparece para hábitos/vicios/Plan en ninguna
+  de las 4 superficies).
 - Deshacer desde el toast.
-- Un hábito recurrente marcado ✗/⏭ hoy aparece normal (pendiente) al
+- Un hábito recurrente marcado ✗ hoy aparece normal (pendiente) al
   navegar al día siguiente.
-- % de cumplimiento antes/después de un ✗ (baja) y de un ⏭ (no cambia,
-  sale del denominador).
+- % de cumplimiento antes/después de un ✗ (baja) y de un ⏭ de tarea (no
+  cambia, sale del denominador).
 - ❄️/🛡️ visibles en `/dashboard` y `/dashboard/habitos/rachas`.
 - Sección "Descartadas" colapsable, en escritorio y móvil.
 

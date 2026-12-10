@@ -31,9 +31,7 @@ export function VicioRow({
   stats: VicioStats | null;
   variant: "desktop" | "mobile";
 }) {
-  const { status, pending, tapPrimary, tapMissed } = useHabitOccurrenceControls(id, date, stats?.status ?? "pending", {
-    allowSkip: false,
-  });
+  const { status, pending, tapPrimary, tapMissed } = useHabitOccurrenceControls(id, date, stats?.status ?? "pending");
   const [promptSignal, setPromptSignal] = useState(0);
 
   function handleMissed() {
