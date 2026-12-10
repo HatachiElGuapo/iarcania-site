@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { SafeActionButton } from "./safe-action-button";
 import { toggleLogToday } from "./habitos/actions";
+import { useHabitOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { DeferButton } from "./plan/defer-button";
 import { CompactModalCard } from "./compact-modal-card";
 import { CounterControls } from "./plan/counter-controls";
@@ -34,7 +35,9 @@ function cascadeDoneLocal(nodes: HabitNode[], targetId: string, done: boolean): 
         const res = walk(n.children);
         if (res.found) {
           found = true;
-          const allChildrenDone = res.list.every((c) => c.done);
+          // skipped sale del conteo, igual que en lib/plan/sub-habits.ts.
+          const relevant = res.list.filter((c) => c.status !== "skipped");
+          const allChildrenDone = relevant.length > 0 && relevant.every((c) => c.done);
           return { ...n, children: res.list, done: done ? n.done || allChildrenDone : allChildrenDone };
         }
       }
@@ -103,6 +106,16 @@ function SecondaryRow({
   const [collapsed, setCollapsed] = useState(node.children.length > 0 && node.done);
   const toast = useToast();
   const hasChildren = node.children.length > 0;
+  // Solo ✗/⏭ — el ✓ sigue por SafeActionButton+cascadeDoneLocal (cascada
+  // real a descendientes/ancestros), igual que en habit-tree-dnd.tsx.
+  const {
+    status: nodeStatus,
+    pending: markPending,
+    tapMissed,
+    tapSkipped,
+    canMissed,
+    canSkipped,
+  } = useHabitOccurrenceControls(node.activityId, date, node.status);
 
   function onResult(result: unknown) {
     if (!result || typeof result !== "object") return;
@@ -148,7 +161,11 @@ function SecondaryRow({
                 ✓
               </SafeActionButton>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
-              <span className={`min-w-0 flex-1 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
+              <span
+                className={`min-w-0 flex-1 truncate text-[12px] ${
+                  node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"
+                }`}
+              >
                 {node.name}
               </span>
               <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">
@@ -162,27 +179,37 @@ function SecondaryRow({
                 style={{ width: `${Math.min(100, (node.currentValue / node.targetValue) * 100)}%` }}
               />
             </div>
-            <CounterControls activityId={node.activityId} countSteps={node.countSteps} date={date} onChanged={onCounterResult} />
+            <div className="flex items-center gap-1.5">
+              <CounterControls activityId={node.activityId} countSteps={node.countSteps} date={date} onChanged={onCounterResult} />
+              <OccurrenceButtons status={nodeStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={markPending} />
+            </div>
           </div>
         ) : (
-          <SafeActionButton
-            action={toggleLogToday}
-            fields={{ activityId: node.activityId, date }}
-            onResult={onResult}
-            className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-ui py-0.5 text-left transition-colors duration-120 hover:bg-surface-2"
-          >
-            <span
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-ui border text-[10px] ${
-                node.done ? "border-accent bg-accent text-white" : "border-line-strong text-transparent"
-              }`}
+          <>
+            <SafeActionButton
+              action={toggleLogToday}
+              fields={{ activityId: node.activityId, date }}
+              onResult={onResult}
+              className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-ui py-0.5 text-left transition-colors duration-120 hover:bg-surface-2"
             >
-              ✓
-            </span>
-            <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
-            <span className={`min-w-0 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
-              {node.name}
-            </span>
-          </SafeActionButton>
+              <span
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-ui border text-[10px] ${
+                  node.done ? "border-accent bg-accent text-white" : "border-line-strong text-transparent"
+                }`}
+              >
+                ✓
+              </span>
+              <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
+              <span
+                className={`min-w-0 truncate text-[12px] ${
+                  node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"
+                }`}
+              >
+                {node.name}
+              </span>
+            </SafeActionButton>
+            <OccurrenceButtons status={nodeStatus} canMissed={canMissed} canSkipped={canSkipped} onMissed={tapMissed} onSkipped={tapSkipped} disabled={markPending} />
+          </>
         )}
       </div>
       {hasChildren && !collapsed && (
