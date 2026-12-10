@@ -28,6 +28,7 @@ import { useToast } from "@/components/ui/toast";
 import { SafeActionButton } from "../safe-action-button";
 import { useBusyGuard } from "../busy-guard";
 import { toggleLogToday } from "../habitos/actions";
+import { useHabitOccurrenceControls, OccurrenceButtons } from "../occurrence-controls";
 import { reorderHabitNode, moveHabitNodeToParent, moveHabitNodeToTopLevel } from "./actions";
 import { HabitNodeMenu } from "./habit-node-menu";
 import { CounterControls } from "./counter-controls";
@@ -158,7 +159,9 @@ function cascadeDoneLocal(nodes: HabitNode[], targetId: string, done: boolean): 
         const res = walk(n.children);
         if (res.found) {
           found = true;
-          const allChildrenDone = res.list.every((c) => c.done);
+          // skipped sale del conteo, igual que en lib/plan/sub-habits.ts.
+          const relevant = res.list.filter((c) => c.status !== "skipped");
+          const allChildrenDone = relevant.length > 0 && relevant.every((c) => c.done);
           return { ...n, children: res.list, done: done ? n.done || allChildrenDone : allChildrenDone };
         }
       }
@@ -227,6 +230,19 @@ function HabitRow({
     id: item.id,
   });
   const toast = useToast();
+  // Solo para ✗/⏭ — el ✓ sigue por SafeActionButton+cascadeDoneLocal
+  // (abajo) porque ESE sí cascada a descendientes/ancestros, igual que
+  // el servidor. Marcar ✗/⏭ en un hijo es a propósito independiente: no
+  // afecta a su padre ni a sus hermanos (ver docs/2026-12-10-estados-
+  // actividad.md) — por eso no necesita la misma cascada local.
+  const {
+    status: nodeStatus,
+    pending: markPending,
+    tapMissed,
+    tapSkipped,
+    canMissed,
+    canSkipped,
+  } = useHabitOccurrenceControls(node.activityId, date, node.status);
 
   function onHabitResult(result: unknown) {
     if (!result || typeof result !== "object") return;
@@ -289,7 +305,7 @@ function HabitRow({
                 ✓
               </SafeActionButton>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
-              <span className={`min-w-0 flex-1 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
+              <span className={`min-w-0 flex-1 truncate text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
                 {node.name}
                 {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
               </span>
@@ -324,7 +340,7 @@ function HabitRow({
             {node.horaSugerida && (
               <span className="shrink-0 text-[10px] tabular-nums text-ink-dim">{node.horaSugerida}</span>
             )}
-            <span className={`min-w-0 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
+            <span className={`min-w-0 truncate text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
               {node.name}
               {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
             </span>
@@ -335,6 +351,14 @@ function HabitRow({
             )}
           </SafeActionButton>
         )}
+        <OccurrenceButtons
+          status={nodeStatus}
+          canMissed={canMissed}
+          canSkipped={canSkipped}
+          onMissed={tapMissed}
+          onSkipped={tapSkipped}
+          disabled={markPending}
+        />
         <HabitNodeMenu date={date} blockId={blockId} node={node} depth={(depth + 1) as 1 | 2 | 3} allNodes={allNodes} />
       </div>
     </div>

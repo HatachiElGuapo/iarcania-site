@@ -9,6 +9,7 @@ import { activities, activityLogs } from "@/lib/db/schema/habitos";
 import { planBlockActivities, planBlocks } from "@/lib/db/schema/plan";
 import { isCounterDone } from "@/lib/habits/counter";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
+import type { OccurrenceStatus } from "@/lib/agenda/day-events";
 
 export type HabitNode = {
   activityId: string;
@@ -23,6 +24,11 @@ export type HabitNode = {
   diasSemana: number[] | null;
   currentValue: number;
   done: boolean;
+  // Status PROPIO del nodo (su propia fila de activity_logs, nunca el
+  // cascadeado de sus hijos) — marcar ✗/⏭ en un hijo es independiente de
+  // su padre/hermanos, y de ✗/⏭ nunca cuenta como "hecho" (ver `done`
+  // más abajo, que sigue combinando esto con el done-por-hijos).
+  status: OccurrenceStatus;
   children: HabitNode[];
 };
 
@@ -149,8 +155,14 @@ export async function loadHabitTreesByBlock(
     const childRows = childrenByParent.get(r.id) ?? [];
     const children = childRows.map(buildNode);
     const currentValue = valueById.get(r.id) ?? 0;
-    const ownDone = statusById.get(r.id) === "done" && isCounterDone(valueById.get(r.id), r.targetValue);
-    const done = ownDone || (children.length > 0 && children.every((c) => c.done));
+    const ownStatus = (statusById.get(r.id) as OccurrenceStatus | undefined) ?? "pending";
+    const ownDone = ownStatus === "done" && isCounterDone(valueById.get(r.id), r.targetValue);
+    // Un hijo 'skipped' sale del conteo (neutral) — no hace falta que
+    // esté done para que el padre quede done por sus hijos, igual que un
+    // día no programado. Si TODOS los hijos están saltados, no hay nada
+    // de qué cascadear: el padre solo puede quedar done por su propio log.
+    const relevantChildren = children.filter((c) => c.status !== "skipped");
+    const done = ownDone || (relevantChildren.length > 0 && relevantChildren.every((c) => c.done));
     return {
       activityId: r.id,
       name: r.name,
@@ -164,6 +176,7 @@ export async function loadHabitTreesByBlock(
       diasSemana: r.diasSemana,
       currentValue,
       done,
+      status: ownStatus,
       children,
     };
   }
