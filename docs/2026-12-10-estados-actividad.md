@@ -281,8 +281,8 @@ docker cp ~/backups/iarcania/prod_FECHA.dump postgres_personal:/tmp/check.dump
 docker exec postgres_personal pg_restore --list /tmp/check.dump | head -30
 ```
 ```bash
-# En tu PC — bajar el dump (ajustá el alias/host SSH real):
-scp usuario@servidor:~/backups/iarcania/prod_FECHA.dump ~/backups/iarcania/
+# En tu PC — bajar el dump, con tu alias de SSH ya configurado:
+scp servidor:~/backups/iarcania/prod_FECHA.dump ~/backups/iarcania/
 ```
 - **Salida esperada:** `pg_dump -v` imprime una línea por tabla
   volcada (termina sin error); `pg_restore --list` imprime ~560
@@ -309,6 +309,27 @@ git pull origin feat/estados-habitos
   (`git checkout --` es destructivo).
 
 ### d) Primera pasada de migraciones (0049 + 0051 — 0050 afuera a propósito)
+
+`npm run db:migrate` corre en el HOST (no dentro de un contenedor), pero
+el `DATABASE_URL` canónico del `.env` de producción apunta a
+`postgres_personal` por su nombre en la red interna de Docker (ej.
+`@postgres:5432`) — desde el host ese nombre no resuelve. Se sobrescribe
+`DATABASE_URL` SOLO para este comando, sin tocar el `.env`, leyendo el
+resto de la URL (usuario/password/db) del archivo real y cambiando
+únicamente el host a `127.0.0.1` (mismo patrón que ya usás):
+```bash
+DATABASE_URL="$(grep -m1 '^DATABASE_URL=' .env | cut -d'=' -f2- | sed 's/@postgres:/@127.0.0.1:/')" npm run db:migrate
+```
+(si el archivo real se llama `.env.local` en vez de `.env`, cambiá el
+nombre en el `grep` — el resto del comando es igual.)
+
+**¿Hace falta `npm ci` después del `pull`?** No — esta rama no agrega
+ni cambia ninguna dependencia (`package.json`/`package-lock.json` sin
+diferencias contra `main`, confirmado con `git diff main...feat/estados-habitos
+--stat -- package.json package-lock.json`, sale vacío). El `node_modules`
+que ya está en el servidor sirve tal cual.
+
+El resto de la primera pasada (sacar 0050 de la carpeta antes de migrar):
 ```bash
 mkdir -p /tmp/drizzle_hold
 mv drizzle/0050_activity_logs_unique_index.sql /tmp/drizzle_hold/
@@ -320,7 +341,7 @@ j['entries'] = [e for e in j['entries'] if e['tag'] != '0050_activity_logs_uniqu
 json.dump(j, open('drizzle/meta/_journal.json', 'w'), indent=2)
 "
 
-npm run db:migrate
+DATABASE_URL="$(grep -m1 '^DATABASE_URL=' .env | cut -d'=' -f2- | sed 's/@postgres:/@127.0.0.1:/')" npm run db:migrate
 ```
 - **Salida esperada:** dos `NOTICE` inofensivos ("schema drizzle already
   exists" / "relation __drizzle_migrations already exists") y al final
@@ -412,7 +433,7 @@ mv /tmp/drizzle_hold/0050_activity_logs_unique_index.sql drizzle/
 mv /tmp/drizzle_hold/0050_snapshot.json drizzle/meta/
 git checkout -- drizzle/meta/_journal.json   # restaura el journal completo tal cual está commiteado, sin reescribirlo a mano
 
-npm run db:migrate
+DATABASE_URL="$(grep -m1 '^DATABASE_URL=' .env | cut -d'=' -f2- | sed 's/@postgres:/@127.0.0.1:/')" npm run db:migrate
 git status --short drizzle/   # debe salir vacío
 ```
 - **Salida esperada:** mismo patrón de `NOTICE` + `[✓] migrations
@@ -426,22 +447,47 @@ git status --short drizzle/   # debe salir vacío
   seguir a h).
 
 ### h) n8n: upsert en `log_activity` y reactivar el workflow
-Editar manualmente el nodo SQL de `log_activity` para que sea un
-upsert:
+
+El nodo actual de `log_activity` manda `notes` como `$5` — el SQL de
+abajo lo respeta tal cual y agrega `status` como `$6`, un parámetro
+NUEVO (agregarlo en Query Parameters del nodo como un elemento más del
+array JS, no reemplaza a ninguno de los 5 que ya existen):
 ```sql
-INSERT INTO activity_logs (user_id, activity_id, date, value, status)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO activity_logs (user_id, activity_id, date, value, notes, status)
+VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6, 'null'), 'done'))
 ON CONFLICT (activity_id, date) DO UPDATE
-SET value = EXCLUDED.value, status = EXCLUDED.status;
+SET value  = EXCLUDED.value,
+    notes  = COALESCE(EXCLUDED.notes, activity_logs.notes),
+    status = EXCLUDED.status
+RETURNING *
 ```
+`COALESCE(NULLIF($6, 'null'), 'done')` cubre el caso de que la llamada
+llegue sin `status` (el agente manda la palabra `'null'` en vez de
+omitir el parámetro, algo común en tool calls de MCP) — default `'done'`,
+igual que siempre significó "lo registré" antes de que existiera esta
+columna.
+
+**Descripciones de las tools (texto para pegar en la definición del MCP):**
+
+- Parámetro `status` de **`log_activity`**: *"Opcional. 'done' si lo
+  hizo (default si se omite o se manda vacío), 'missed' si no lo hizo
+  hoy (cuenta como fallo de racha), 'skipped' si decidió saltarlo hoy a
+  propósito (neutral, no cuenta ni a favor ni en contra). Una sola fila
+  por hábito y día — si ya había un registro de hoy, esto lo actualiza
+  en vez de crear uno nuevo."*
+- Descripción de **`get_activity_logs`**: *"Devuelve los registros de
+  un hábito, incluido su `status` del día ('done'/'missed'/'skipped') —
+  no asumas que un registro siempre significa 'lo hizo': revisá
+  `status` antes de confirmárselo al usuario."*
+
 Guardar el nodo y reactivar **"MCP iarcania Familia Aguilar"** (mismo
 toggle de a0, ahora a Active).
 - **Salida esperada:** n8n guarda el nodo sin error de sintaxis; el
   workflow vuelve a aparecer Active.
-- **Si falla:** si n8n marca error de sintaxis SQL, revisar que los
-  `$1`...`$5` coincidan en cantidad/orden con los parámetros que el
-  nodo ya tenía antes de editarlo (no se tocó el resto del nodo, solo
-  el `INSERT` por este `INSERT ... ON CONFLICT`).
+- **Si falla:** si n8n marca error de sintaxis SQL, revisar que
+  `$1`...`$5` sigan apuntando exactamente a los mismos Query Parameters
+  de siempre (no se tocó el orden de los 5 que ya existían) y que `$6`
+  quedó agregado al final del array, no insertado en el medio.
 
 ### i) Reconstruir y levantar iarcania
 ```bash
@@ -477,33 +523,66 @@ Sin comandos de shell — en el navegador/WhatsApp reales:
   dashboard — en ese segundo caso, ir a k).
 
 ### k) Plan de reversa
-**Restaurar la base** (usa el backup de b, en el servidor):
+
+Orden obligatorio — PRIMERO n8n, DESPUÉS la base, DESPUÉS el código.
+Hacerlo al revés deja una ventana donde el workflow puede escribir con
+el upsert de 6 parámetros contra una base que ya no tiene la columna
+`status` (reventaría en cada registro).
+
+**1. Desactivar el workflow de n8n** (mismo toggle de a0/h, a Inactive)
+— antes de tocar nada de la base.
+
+**2. Restaurar la base** (usa el backup de b, en el servidor):
 ```bash
 docker cp ~/backups/iarcania/prod_FECHA.dump postgres_personal:/tmp/restore.dump
 docker exec postgres_personal pg_restore --clean --if-exists -U admin -d iarcania /tmp/restore.dump
 ```
-**Volver el código a main:**
+
+**3. Limpiar las tablas sobrantes** — `vicio_eventos` y
+`task_today_skips` no están en el dump de b) (son de esta rama, el
+backup se tomó ANTES de crearlas), así que `pg_restore --clean` no las
+toca ni las borra: quedan huérfanas, con datos, sin que el código
+revertido las use para nada. Conviene borrarlas para no dejar basura:
+```bash
+docker exec postgres_personal psql -U admin -d iarcania -c "DROP TABLE IF EXISTS vicio_eventos, task_today_skips;"
+```
+(Si por algún motivo preferís conservarlas por si se reintenta el
+deploy más adelante, podés saltear este paso — no rompen nada quedándose
+ahí sin uso, solo ocupan espacio y pueden confundir a quien mire el
+esquema después.)
+
+**4. Volver el código a main:**
 ```bash
 cd ~/servidor/iarcania
 git checkout main
 git pull origin main
 ```
-**Reconstruir y levantar con el código viejo:**
+
+**5. Revertir `log_activity` en n8n al INSERT original (sin `status`)**
+— con la base ya restaurada, la columna `status` no existe más, así
+que el upsert de 6 parámetros de h) fallaría en cada llamada:
+```sql
+INSERT INTO activity_logs (user_id, activity_id, date, value, notes)
+VALUES ($1, $2, $3, $4, $5)
+```
+(ajustar al `INSERT` exacto que tenía el nodo antes de h) — este es el
+de 5 parámetros sin `ON CONFLICT`, el que ya existía).
+
+**6. Reconstruir y levantar con el código viejo:**
 ```bash
 cd ~/servidor/family-os
 docker compose up -d --build iarcania
 ```
+
+**7. Reactivar el workflow de n8n** — recién ahora, con el nodo ya
+revertido y la app vieja corriendo.
+
 - **Salida esperada:** `pg_restore` termina sin error fatal (algunos
   `NOTICE` de objetos que ya no existen son normales con
-  `--if-exists`); `git checkout main` deja el repo en el commit de
-  producción de siempre; el contenedor vuelve a levantar sirviendo el
-  código pre-feature.
-- **Importante — n8n:** si en h) ya se guardó el upsert de
-  `log_activity`, **dejarlo así es seguro** incluso después de este
-  rollback (un `INSERT ... ON CONFLICT` sobre una tabla sin la columna
-  `status` fallaría — si el rollback de la base te deja SIN la columna
-  `status`, hay que revertir también ese nodo al `INSERT` simple de
-  antes, o el workflow va a tirar error en cada registro).
+  `--if-exists`); el `DROP TABLE` termina sin error; `git checkout main`
+  deja el repo en el commit de producción de siempre; el contenedor
+  vuelve a levantar sirviendo el código pre-feature; el workflow de n8n
+  vuelve a escribir sin error de columna inexistente.
 - **Si falla el `pg_restore`:** no insistir con `--clean` si la base
   queda en un estado raro — considerar restaurar a una base nueva
   (`createdb iarcania_rollback` + restaurar ahí) y cambiar temporalmente
