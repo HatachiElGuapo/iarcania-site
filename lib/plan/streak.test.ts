@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolvePlan, type PlanData } from "./resolve";
-import { deriveDayCompletions, excludeTodayInProgress, simulateStreak } from "./streak-pure";
+import { deriveDayStates, excludeTodayInProgress, simulateStreak } from "./streak-pure";
 
 const PERSON_ID = "p1";
 const START_DATE = "2026-11-19"; // jueves (weekdayMon0 = 3)
@@ -57,10 +57,14 @@ test("3 días completos + hoy (domingo) sin marcar → racha 3, hoy no cuenta co
 
   // Solo 19/20/21 marcados "done" — 22 (hoy) sin ningún plan_check,
   // igual que lo reportado ("el 22 aún no").
-  const doneSet = new Set(["2026-11-19:b19", "2026-11-20:b20", "2026-11-21:b21"]);
+  const statusByKey = new Map([
+    ["2026-11-19:b19", "done" as const],
+    ["2026-11-20:b20", "done" as const],
+    ["2026-11-21:b21", "done" as const],
+  ]);
 
-  const completions = excludeTodayInProgress(deriveDayCompletions(resolved, PERSON_ID, doneSet), TODAY, TODAY);
-  const result = simulateStreak(completions);
+  const states = excludeTodayInProgress(deriveDayStates(resolved, PERSON_ID, statusByKey), TODAY, TODAY);
+  const result = simulateStreak(states);
 
   assert.equal(result.streak, 3);
   assert.equal(result.best, 3);
@@ -73,12 +77,35 @@ test("un plan_check colgado en el bloque de OTRO weekday no se cuenta", () => {
   // "Residuo" del bug anterior: un done en b20 (viernes) fechado el 19
   // (jueves) — no es el bloque que resolvePlan asigna al 19, así que no
   // debe contar como si el 19 estuviera cumplido.
-  const doneSet = new Set(["2026-11-19:b20", "2026-11-20:b20", "2026-11-21:b21"]);
+  const statusByKey = new Map([
+    ["2026-11-19:b20", "done" as const],
+    ["2026-11-20:b20", "done" as const],
+    ["2026-11-21:b21", "done" as const],
+  ]);
 
-  const completions = excludeTodayInProgress(deriveDayCompletions(resolved, PERSON_ID, doneSet), TODAY, TODAY);
-  const result = simulateStreak(completions);
+  const states = excludeTodayInProgress(deriveDayStates(resolved, PERSON_ID, statusByKey), TODAY, TODAY);
+  const result = simulateStreak(states);
 
   // El 19 no cuenta como hecho (fallo #1, no rompe sola); 20 y 21 sí; hoy
   // (22) en curso no cuenta como fallo — la racha queda en 2 (20 y 21).
   assert.equal(result.streak, 2);
+});
+
+test("un mínimo 'skipped' saca ese día del conteo (neutral), no rompe la racha", () => {
+  const planData = buildPlanData();
+  const resolved = resolvePlan(planData, START_DATE, TODAY, TODAY);
+
+  // 19 saltado (único mínimo de ese día) → día neutral, no es fallo.
+  // 20 y 21 done. 22 (hoy) sin marcar, excluido por estar en curso.
+  const statusByKey = new Map([
+    ["2026-11-19:b19", "skipped" as const],
+    ["2026-11-20:b20", "done" as const],
+    ["2026-11-21:b21", "done" as const],
+  ]);
+
+  const states = excludeTodayInProgress(deriveDayStates(resolved, PERSON_ID, statusByKey), TODAY, TODAY);
+  const result = simulateStreak(states);
+
+  assert.equal(result.streak, 2);
+  assert.equal(result.best, 2);
 });
