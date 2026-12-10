@@ -3,11 +3,12 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { activities, activityLogs, activityQueueItems } from "@/lib/db/schema/habitos";
 import { todayISO, weekdayMon0 } from "@/lib/date/bogota";
-import { Segmented, EmptyState, Button, cx, ListCard } from "@/components/ui";
+import { Segmented, EmptyState } from "@/components/ui";
 import { currentWorkItem } from "@/lib/habitos/work-queue";
 import { listScriptOptions, type ScriptOption } from "@/lib/scripts-picker";
 import { listBookOptions, type BookOption } from "@/lib/books-picker";
-import { toggleLogTodayVoid } from "./actions";
+import { HabitRow, MobileHabitRow } from "./habit-row";
+import type { OccurrenceStatus } from "@/lib/agenda/day-events";
 
 const FREQ_TABS: { id: string; label: string }[] = [
   { id: "diaria", label: "Diarios" },
@@ -18,8 +19,6 @@ const FREQ_TABS: { id: string; label: string }[] = [
   { id: "trabajo", label: "Trabajo" },
 ];
 
-const CANAL_ICON: Record<string, string> = { iarcania: "🟣", voidstoic: "🔵" };
-const WEEKDAY_SHORT = ["L", "M", "X", "J", "V", "S", "D"];
 
 export default async function HabitosPage({
   searchParams,
@@ -48,17 +47,20 @@ export default async function HabitosPage({
       )
       .orderBy(asc(activities.category), asc(activities.horaSugerida), asc(activities.name)),
     db
-      .select({ activityId: activityLogs.activityId })
+      .select({ activityId: activityLogs.activityId, status: activityLogs.status })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date))),
   ]);
 
-  const doneToday = new Set(todayLogs.map((l) => l.activityId));
-  const doneCount = habits.filter((h) => doneToday.has(h.id)).length;
-  const pct = habits.length ? Math.round((doneCount / habits.length) * 100) : 0;
-
-  const countByHabit = new Map<string, number>();
-  for (const l of todayLogs) countByHabit.set(l.activityId, (countByHabit.get(l.activityId) ?? 0) + 1);
+  const statusByHabit = new Map(todayLogs.map((l) => [l.activityId, l.status as OccurrenceStatus]));
+  function statusFor(id: string): OccurrenceStatus {
+    return statusByHabit.get(id) ?? "pending";
+  }
+  // skipped sale del denominador (neutral) — mismo criterio que el resto
+  // del dashboard (ver docs/2026-12-10-estados-actividad.md).
+  const countableHabits = habits.filter((h) => statusFor(h.id) !== "skipped");
+  const doneCount = countableHabits.filter((h) => statusFor(h.id) === "done").length;
+  const pct = countableHabits.length ? Math.round((doneCount / countableHabits.length) * 100) : 0;
 
   // "Trabajo": el item actual de la lista de cada hábito se calcula por
   // cuántas veces se marcó CUMPLIDO en total (no por calendario) — ver
@@ -119,7 +121,7 @@ export default async function HabitosPage({
           <div className="mb-1 flex justify-between text-xs text-ink-muted">
             <span>Completados hoy</span>
             <span className="font-semibold text-accent-warm">
-              {doneCount} / {habits.length} · {pct}%
+              {doneCount} / {countableHabits.length} · {pct}%
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-line">
@@ -147,8 +149,7 @@ export default async function HabitosPage({
                       h={h}
                       freq={freq}
                       date={date}
-                      done={doneToday.has(h.id)}
-                      count={countByHabit.get(h.id) ?? 0}
+                      status={statusFor(h.id)}
                       workItem={
                         isTrabajo
                           ? currentWorkItem(itemsByHabit.get(h.id) ?? [], totalDoneByHabit.get(h.id) ?? 0)
@@ -177,8 +178,7 @@ export default async function HabitosPage({
                       h={h}
                       freq={freq}
                       date={date}
-                      done={doneToday.has(h.id)}
-                      count={countByHabit.get(h.id) ?? 0}
+                      status={statusFor(h.id)}
                       workItem={
                         isTrabajo
                           ? currentWorkItem(itemsByHabit.get(h.id) ?? [], totalDoneByHabit.get(h.id) ?? 0)
@@ -197,207 +197,5 @@ export default async function HabitosPage({
         </>
       )}
     </div>
-  );
-}
-
-type Habit = { id: string; name: string; horaSugerida: string | null };
-type WorkItem = { id: string; text: string; notes: string | null; scriptId: string | null; bookId: string | null };
-
-function WorkItemBody({
-  h,
-  workItem,
-  itemsTotal,
-  totalDone,
-  scripts,
-  books,
-}: {
-  h: Habit;
-  workItem: WorkItem | null;
-  itemsTotal: number;
-  totalDone: number;
-  scripts: ScriptOption[];
-  books: BookOption[];
-}) {
-  const linkedScript = workItem?.scriptId ? scripts.find((s) => s.id === workItem.scriptId) : undefined;
-  const linkedBook = workItem?.bookId ? books.find((b) => b.id === workItem.bookId) : undefined;
-  const itemPosition = itemsTotal ? (totalDone % itemsTotal) + 1 : null;
-
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-baseline gap-2">
-        <span className="text-[13px] font-medium text-ink-muted">{h.name}</span>
-        {itemPosition && (
-          <span className="shrink-0 text-[10.5px] text-ink-dim">
-            item {itemPosition}/{itemsTotal}
-          </span>
-        )}
-      </div>
-      {workItem ? (
-        <>
-          <div className="text-sm text-ink">{workItem.text}</div>
-          {workItem.notes && <div className="mt-0.5 text-[11px] text-ink-dim">{workItem.notes}</div>}
-          {(linkedScript || linkedBook) && (
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {linkedScript && (
-                <a
-                  href={`/dashboard/guiones?canal=${linkedScript.canal}&open=${linkedScript.id}#script-${linkedScript.id}`}
-                  className="rounded-full border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10.5px] text-ink hover:underline"
-                >
-                  {CANAL_ICON[linkedScript.canal] ?? "🎬"} {linkedScript.title}
-                </a>
-              )}
-              {linkedBook && (
-                <span className="rounded-full border border-line px-2 py-0.5 text-[10.5px] text-ink-muted">
-                  📖 {linkedBook.title}
-                </span>
-              )}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="text-sm text-ink-dim">Sin items en la lista — agrégalos desde el hábito.</div>
-      )}
-    </div>
-  );
-}
-
-function HabitRow({
-  h,
-  freq,
-  date,
-  done,
-  count,
-  workItem = null,
-  itemsTotal = 0,
-  totalDone = 0,
-  scripts = [],
-  books = [],
-}: {
-  h: Habit;
-  freq: string;
-  date: string;
-  done: boolean;
-  count: number;
-  workItem?: WorkItem | null;
-  itemsTotal?: number;
-  totalDone?: number;
-  scripts?: ScriptOption[];
-  books?: BookOption[];
-}) {
-  if (freq === "trabajo") {
-    return (
-      <div className="flex items-start gap-3 rounded-ui border border-line bg-surface px-3.5 py-2">
-        <form action={toggleLogTodayVoid} className="pt-0.5">
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <button
-            type="submit"
-            aria-label="Marcar hecho hoy"
-            className={cx(
-              "flex h-4 w-4 items-center justify-center rounded-full border text-[9px] text-white",
-              done ? "border-accent bg-accent" : "border-line-strong",
-            )}
-          >
-            {done ? "✓" : ""}
-          </button>
-        </form>
-        <WorkItemBody h={h} workItem={workItem} itemsTotal={itemsTotal} totalDone={totalDone} scripts={scripts} books={books} />
-        {h.horaSugerida && <span className="shrink-0 text-xs tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center gap-3 rounded-ui border border-line bg-surface px-3.5 py-2">
-      <form action={toggleLogTodayVoid}>
-        <input type="hidden" name="activityId" value={h.id} />
-        <input type="hidden" name="date" value={date} />
-        <button
-          type="submit"
-          aria-label="Marcar hecho hoy"
-          className={cx(
-            "flex h-4 w-4 items-center justify-center rounded-full border text-[9px] text-white",
-            done ? "border-accent bg-accent" : "border-line-strong",
-          )}
-        >
-          {done ? "✓" : ""}
-        </button>
-      </form>
-      <span className={cx("flex-1 text-sm", done ? "text-ink-dim line-through" : "text-ink")}>{h.name}</span>
-      {h.horaSugerida && <span className="text-xs tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-    </div>
-  );
-}
-
-// Móvil · misma fila que <HabitRow>, con el shell <ListCard> (borde
-// completo, 44px de objetivo táctil, texto a 15px) del resto de las
-// pantallas móviles — mismos datos y mismas Server Actions.
-function MobileHabitRow({
-  h,
-  freq,
-  date,
-  done,
-  count,
-  workItem = null,
-  itemsTotal = 0,
-  totalDone = 0,
-  scripts = [],
-  books = [],
-}: {
-  h: Habit;
-  freq: string;
-  date: string;
-  done: boolean;
-  count: number;
-  workItem?: WorkItem | null;
-  itemsTotal?: number;
-  totalDone?: number;
-  scripts?: ScriptOption[];
-  books?: BookOption[];
-}) {
-  if (freq === "trabajo") {
-    return (
-      <ListCard>
-        <form action={toggleLogTodayVoid}>
-          <input type="hidden" name="activityId" value={h.id} />
-          <input type="hidden" name="date" value={date} />
-          <button
-            type="submit"
-            aria-label="Marcar hecho hoy"
-            className={cx(
-              "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] text-white",
-              done ? "border-accent bg-accent" : "border-line-strong",
-            )}
-          >
-            {done ? "✓" : ""}
-          </button>
-        </form>
-        <WorkItemBody h={h} workItem={workItem} itemsTotal={itemsTotal} totalDone={totalDone} scripts={scripts} books={books} />
-        {h.horaSugerida && <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>}
-      </ListCard>
-    );
-  }
-  return (
-    <form action={toggleLogTodayVoid}>
-      <input type="hidden" name="activityId" value={h.id} />
-      <input type="hidden" name="date" value={date} />
-      <button type="submit" className="contents">
-        <ListCard>
-          <span
-            className={cx(
-              "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] text-white",
-              done ? "border-accent bg-accent" : "border-line-strong",
-            )}
-          >
-            {done ? "✓" : ""}
-          </span>
-          <span className={cx("min-w-0 flex-1 truncate text-[15px]", done ? "text-ink-dim line-through" : "text-ink")}>
-            {h.name}
-          </span>
-          {h.horaSugerida && (
-            <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>
-          )}
-        </ListCard>
-      </button>
-    </form>
   );
 }

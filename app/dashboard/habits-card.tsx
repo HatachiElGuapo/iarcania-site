@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useToast } from "@/components/ui/toast";
 import { Badge, EmptyState, Input } from "@/components/ui";
 import { QuickAddPanel } from "@/components/ui/quick-add-panel";
-import { SafeActionButton } from "./safe-action-button";
 import { useBusyGuard } from "./busy-guard";
-import { toggleLogToday, createActivity, adjustCounter } from "./habitos/actions";
+import { createActivity, adjustCounter } from "./habitos/actions";
+import { useHabitOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { CompactModalCard } from "./compact-modal-card";
 import { STREAK_MILESTONES } from "@/lib/plan/praise";
 import { HabitIcon } from "@/lib/icons/habit-icons";
@@ -100,22 +100,19 @@ function CounterControls({
 function HabitRow({
   h,
   date,
-  onToggled,
   onCounterChanged,
 }: {
   h: HabitViewItem;
   date: string;
-  onToggled: (id: string, done: boolean) => void;
   onCounterChanged: (id: string, value: number, done: boolean, toastMessage: string | null) => void;
 }) {
   const toast = useToast();
-
-  function onResult(result: unknown) {
-    if (!result || typeof result !== "object") return;
-    const r = result as { done: boolean; toastMessage: string | null };
-    onToggled(h.id, r.done);
-    if (r.toastMessage) toast.show({ message: r.toastMessage, tone: "success" });
-  }
+  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useHabitOccurrenceControls(
+    h.id,
+    date,
+    h.status,
+  );
+  const done = status === "done";
 
   function onCounterResult(id: string, value: number, done: boolean, toastMessage: string | null) {
     onCounterChanged(id, value, done, toastMessage);
@@ -126,25 +123,35 @@ function HabitRow({
     return (
       <div className="flex w-full flex-col gap-1.5 rounded-ui-lg border border-line bg-surface px-3.5 py-2.5">
         <div className="flex items-center gap-2.5">
-          <SafeActionButton
-            action={toggleLogToday}
-            fields={{ activityId: h.id, date }}
-            onResult={onResult}
+          <button
+            type="button"
+            onClick={tapPrimary}
+            disabled={pending}
             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
-              h.done ? "border-accent bg-accent text-white" : "border-line-strong"
+              done ? "border-accent bg-accent text-white" : "border-line-strong"
             }`}
           >
-            {h.done ? "✓" : ""}
-          </SafeActionButton>
+            {done ? "✓" : ""}
+          </button>
           <HabitIcon icon={h.icon} className="h-4 w-4 shrink-0 text-ink-dim" />
           <span className="min-w-0 flex-1">
-            <span className={`block truncate text-sm ${h.done ? "text-ink-dim line-through" : "text-ink"}`}>{h.name}</span>
+            <span className={`block truncate text-sm ${done || status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
+              {h.name}
+            </span>
           </span>
           <span className="shrink-0 text-[12px] tabular-nums text-ink-dim">
             {h.currentValue}/{h.targetValue}
             {h.unit ? ` ${h.unit}` : ""}
           </span>
           <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
+          <OccurrenceButtons
+            status={status}
+            canMissed={canMissed}
+            canSkipped={canSkipped}
+            onMissed={tapMissed}
+            onSkipped={tapSkipped}
+            disabled={pending}
+          />
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
           <div
@@ -158,22 +165,22 @@ function HabitRow({
   }
 
   return (
-    <SafeActionButton
-      action={toggleLogToday}
-      fields={{ activityId: h.id, date }}
-      onResult={onResult}
-      className="focus-ring flex w-full items-center gap-2.5 rounded-ui-lg border border-line bg-surface px-3.5 py-2.5 text-left transition-colors duration-120 hover:border-line-strong"
-    >
-      <span
+    <div className="flex w-full items-center gap-2.5 rounded-ui-lg border border-line bg-surface px-3.5 py-2.5 transition-colors duration-120 hover:border-line-strong">
+      <button
+        type="button"
+        onClick={tapPrimary}
+        disabled={pending}
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
-          h.done ? "border-accent bg-accent text-white" : "border-line-strong"
+          done ? "border-accent bg-accent text-white" : "border-line-strong"
         }`}
       >
-        {h.done ? "✓" : ""}
-      </span>
+        {done ? "✓" : ""}
+      </button>
       <HabitIcon icon={h.icon} className="h-4 w-4 shrink-0 text-ink-dim" />
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-sm ${h.done ? "text-ink-dim line-through" : "text-ink"}`}>{h.name}</span>
+        <span className={`block truncate text-sm ${done || status === "missed" ? "text-ink-dim line-through" : "text-ink"}`}>
+          {h.name}
+        </span>
         <span className="mt-0.5 block truncate text-[10px] text-ink-dim">{h.horaSugerida ?? "cualquier hora"}</span>
       </span>
       {h.weeklyTarget != null ? (
@@ -193,7 +200,15 @@ function HabitRow({
           <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
         </>
       )}
-    </SafeActionButton>
+      <OccurrenceButtons
+        status={status}
+        canMissed={canMissed}
+        canSkipped={canSkipped}
+        onMissed={tapMissed}
+        onSkipped={tapSkipped}
+        disabled={pending}
+      />
+    </div>
   );
 }
 
@@ -202,10 +217,10 @@ function HabitRow({
 // shell que SecondaryCard, CompactModalCard) con: arriba, racha
 // actual/mejor racha/protectores y los próximos hitos de racha (3/7/14/
 // 21/30/60/100 — ver lib/plan/praise.ts) con cuánto falta; debajo, la
-// lista completa de hábitos de hoy, mismo orden/funciones de siempre
-// (toggleLogToday, "Ver rachas →", "+ Nuevo hábito"). El estado local
-// (habitsView) se resincroniza con las props en cada render del server
-// y se actualiza al toque al marcar, sin esperar el router.refresh().
+// lista completa de hábitos de hoy con sus botones ✓/✗/⏭ (useHabitOccurrenceControls,
+// mismo componente que usa "Tu día"), "Ver rachas →", "+ Nuevo hábito".
+// El estado local (habitsView) se resincroniza con las props en cada
+// render del server.
 export function HabitsCard({
   streak,
   best,
@@ -224,10 +239,6 @@ export function HabitsCard({
   useEffect(() => {
     setHabitsView(initialHabitsView);
   }, [initialHabitsView]);
-
-  function onToggled(id: string, done: boolean) {
-    setHabitsView((prev) => prev.map((h) => (h.id === id ? { ...h, done } : h)));
-  }
 
   function onCounterChanged(id: string, value: number, done: boolean) {
     setHabitsView((prev) => prev.map((h) => (h.id === id ? { ...h, currentValue: value, done } : h)));
@@ -304,7 +315,7 @@ export function HabitsCard({
             <EmptyState icon="🔥">Aún no sigues ningún hábito diario — creá el primero abajo.</EmptyState>
           ) : (
             habitsView.map((h) => (
-              <HabitRow key={h.id} h={h} date={date} onToggled={onToggled} onCounterChanged={onCounterChanged} />
+              <HabitRow key={h.id} h={h} date={date} onCounterChanged={onCounterChanged} />
             ))
           )}
         </div>
