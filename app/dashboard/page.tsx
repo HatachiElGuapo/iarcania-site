@@ -17,6 +17,7 @@ import { getPendingMinimumsForPerson, getPendingSecondaryHabits, type PendingMin
 import { computeVicioStats, type VicioStats } from "@/lib/habits/vicio-stats";
 import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
+import type { StreakResult } from "@/lib/streak/shared";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { getSecondaryHabitsForPerson, groupSecondaryEntries, type SecondaryBand, type SecondaryEntry } from "@/lib/plan/secondary";
 import { SecondaryCard } from "./secondary-section";
@@ -100,13 +101,17 @@ function fmtDayShort(iso: string) {
   });
 }
 
-// Racha actual: días consecutivos con log terminando en `from` — si `from`
-// (hoy) todavía no tiene log, la racha previa sigue contando desde ayer
-// (no se rompe hasta que cierre el día sin marcarlo). diasSemana (hábito
-// no todos los días, ver lib/habits/schedule.ts): los días que no aplican
-// se saltan sin romper ni contar — ver computeDailyStreak.
-function computeStreak(dates: Set<string> | undefined, from: string, diasSemana?: number[] | null): number {
-  return computeDailyStreak(dates ? [...dates] : [], from, diasSemana);
+// Racha actual con ❄️/🛡️ propios de este hábito (lib/streak/shared.ts) —
+// camina desde que el hábito existe (createdAt) hasta `from`. diasSemana
+// (hábito no todos los días, ver lib/habits/schedule.ts): los días que no
+// aplican no suman ni restan — ver computeDailyStreak.
+function computeStreak(
+  statusByDate: Map<string, "done" | "missed" | "skipped"> | undefined,
+  createdAt: string,
+  from: string,
+  diasSemana?: number[] | null,
+): StreakResult {
+  return computeDailyStreak(statusByDate ?? new Map(), createdAt, from, diasSemana);
 }
 
 // Los días que no aplican (diasSemana) se pintan igual que "hecho" — no
@@ -157,6 +162,7 @@ export default async function RutinasPage({
         countSteps: activities.countSteps,
         weeklyTarget: activities.weeklyTarget,
         diasSemana: activities.diasSemana,
+        createdAt: activities.createdAt,
       })
       .from(activities)
       .where(
@@ -168,7 +174,12 @@ export default async function RutinasPage({
         ),
       ),
     db
-      .select({ activityId: activityLogs.activityId, date: activityLogs.date, value: activityLogs.value })
+      .select({
+        activityId: activityLogs.activityId,
+        date: activityLogs.date,
+        value: activityLogs.value,
+        status: activityLogs.status,
+      })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), gte(activityLogs.date, lookbackStart), lte(activityLogs.date, date))),
     db
@@ -247,12 +258,18 @@ export default async function RutinasPage({
   const nightOpen = isToday && nowHHMM() >= "17:30";
 
   const logsByHabit = new Map<string, Set<string>>();
+  const statusByHabit = new Map<string, Map<string, "done" | "missed" | "skipped">>();
   const todayValueByHabit = new Map<string, number>();
   for (const l of habitLogs) {
-    if (!logsByHabit.has(l.activityId)) logsByHabit.set(l.activityId, new Set());
-    logsByHabit.get(l.activityId)!.add(l.date);
+    if (l.status === "done") {
+      if (!logsByHabit.has(l.activityId)) logsByHabit.set(l.activityId, new Set());
+      logsByHabit.get(l.activityId)!.add(l.date);
+    }
+    if (!statusByHabit.has(l.activityId)) statusByHabit.set(l.activityId, new Map());
+    statusByHabit.get(l.activityId)!.set(l.date, l.status as "done" | "missed" | "skipped");
     if (l.date === date) todayValueByHabit.set(l.activityId, l.value);
   }
+  const createdAtByHabit = new Map(dailyHabits.map((h) => [h.id, h.createdAt.toISOString().slice(0, 10)]));
   // weeklyTarget (hábito no diario, ver lib/db/schema/habitos.ts) no entra
   // en la racha diaria "mejor racha" del header — no tiene sentido medir en
   // días algo que se espera saltar de a propósito.
@@ -261,7 +278,11 @@ export default async function RutinasPage({
   // hábitos es un contador "de hoy real", no debe moverse al navegar a un
   // día futuro con el Stepper — se ancla siempre a `today`, nunca a `date`.
   const bestStreak = dailyOnlyHabits.length
-    ? Math.max(...dailyOnlyHabits.map((h) => computeStreak(logsByHabit.get(h.id), today, h.diasSemana)))
+    ? Math.max(
+        ...dailyOnlyHabits.map(
+          (h) => computeStreak(statusByHabit.get(h.id), createdAtByHabit.get(h.id) ?? today, today, h.diasSemana).streak,
+        ),
+      )
     : 0;
 
   // diasSemana (ver lib/habits/schedule.ts): un hábito con días restringidos
@@ -270,10 +291,13 @@ export default async function RutinasPage({
     .filter((h) => isScheduledOnDate(h.diasSemana, date))
     .map((h) => {
       const dates = logsByHabit.get(h.id);
+      const todayStatus: "pending" | "done" | "missed" | "skipped" = statusByHabit.get(h.id)?.get(date) ?? "pending";
       const currentValue = todayValueByHabit.get(h.id) ?? 0;
-      const done = h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : (dates?.has(date) ?? false);
+      const done =
+        todayStatus === "done" && h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : todayStatus === "done";
       const { countThisWeek, streakWeeks } =
         h.weeklyTarget != null ? computeWeeklyStreak([...(dates ?? [])], h.weeklyTarget, today) : { countThisWeek: 0, streakWeeks: 0 };
+      const { streak, protectors } = computeStreak(statusByHabit.get(h.id), createdAtByHabit.get(h.id) ?? today, today, h.diasSemana);
       return {
         id: h.id,
         name: h.name,
@@ -285,10 +309,12 @@ export default async function RutinasPage({
         countSteps: h.countSteps,
         currentValue,
         done,
+        status: todayStatus,
         weeklyTarget: h.weeklyTarget,
         weekCount: countThisWeek,
         weekStreak: streakWeeks,
-        streak: computeStreak(dates, today, h.diasSemana),
+        streak,
+        protectors,
         week: weekCells(dates, date, h.diasSemana),
       };
     })
@@ -858,10 +884,12 @@ type MobileHoyProps = {
     countSteps: number[] | null;
     currentValue: number;
     done: boolean;
+    status: "pending" | "done" | "missed" | "skipped";
     weeklyTarget: number | null;
     weekCount: number;
     weekStreak: number;
     streak: number;
+    protectors: number;
     week: { done: boolean; scheduled: boolean }[];
   }[];
   habitsDoneToday: number;

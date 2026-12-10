@@ -7,7 +7,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { agendaItems } from "@/lib/db/schema/agenda";
 import { activities, activityLogs } from "@/lib/db/schema/habitos";
-import { tasks, dailyFocus } from "@/lib/db/schema/trabajo";
+import { tasks, dailyFocus, taskTodaySkips } from "@/lib/db/schema/trabajo";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
 import { CATS } from "@/lib/constants/cats";
@@ -21,6 +21,13 @@ import { getPlanExtrasByBlock, type PlanExtra } from "@/lib/plan/extras";
 import { addDaysISO, todayISO } from "@/lib/date/bogota";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { isCounterDone } from "@/lib/habits/counter";
+
+// Estado de la ocurrencia de HOY (ver docs/2026-12-10-estados-actividad.md):
+// 'pending' (default) | 'done' | 'missed' (no lo hice, cuenta como fallo de
+// racha/cumplimiento) | 'skipped' (lo salté, neutral — sale del conteo del
+// día). `done` se mantiene como booleano derivado (`status === 'done'`)
+// para no romper los componentes existentes que ya lo leen.
+export type OccurrenceStatus = "pending" | "done" | "missed" | "skipped";
 
 export type AgendaEvent = {
   key: string;
@@ -39,6 +46,7 @@ export type AgendaEvent = {
   icon: string;
   badge: string;
   done: boolean;
+  status: OccurrenceStatus;
   autoTime: boolean; // hábito sin hora fija
   editHref: string | null;
   // Árbol de hábitos de primer nivel enlazados al bloque (y sus hijos/
@@ -164,7 +172,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         ),
       ),
     db
-      .select({ activityId: activityLogs.activityId, value: activityLogs.value })
+      .select({ activityId: activityLogs.activityId, value: activityLogs.value, status: activityLogs.status })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date))),
     // Las "3 acciones" de ESTE día (daily_focus, list_type='hoy') se ven
@@ -178,8 +186,28 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   ]);
   const focusTaskIds = new Set(focusRows.map((f) => f.taskId));
 
-  const doneHabitIds = new Set(habitLogs.map((l) => l.activityId));
+  const taskSkipRows = await db
+    .select({ taskId: taskTodaySkips.taskId })
+    .from(taskTodaySkips)
+    .where(and(eq(taskTodaySkips.userId, userId), eq(taskTodaySkips.date, date)));
+  const skippedTaskIds = new Set(taskSkipRows.map((r) => r.taskId));
+
+  const doneHabitIds = new Set(habitLogs.filter((l) => l.status === "done").map((l) => l.activityId));
   const valueByHabit = new Map(habitLogs.map((l) => [l.activityId, l.value]));
+  const habitStatusById = new Map(habitLogs.map((l) => [l.activityId, l.status as OccurrenceStatus]));
+
+  // Estado de ocurrencia de un hábito simple hecho/no-hecho (sin meta): el
+  // status guardado en activity_logs si hay fila, 'pending' si no.
+  function habitOccurrenceStatus(activityId: string): OccurrenceStatus {
+    return habitStatusById.get(activityId) ?? "pending";
+  }
+  // Un task.status solo conoce 'completada' — "Hoy no" (⏭) vive aparte en
+  // task_today_skips, nunca toca tasks.status (ver docs/2026-12-10-estados-
+  // actividad.md). No hay 'missed' para tareas, solo pending/done/skipped.
+  function taskOccurrenceStatus(taskId: string, isDone: boolean): OccurrenceStatus {
+    if (isDone) return "done";
+    return skippedTaskIds.has(taskId) ? "skipped" : "pending";
+  }
 
   // Bloques resueltos de Plan para la columna de este usuario (si tiene una
   // en algún plan). Un bloque puede tener uno o más hábitos enlazados
@@ -251,6 +279,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         icon: info.icon,
         badge: info.label,
         done: planCheckByKey.get(`${yesterday}:${b.blockId}`) === "done",
+        status: (planCheckByKey.get(`${yesterday}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
         autoTime: false,
         editHref: `/dashboard?date=${yesterday}`,
         // Solo principales — los secundarios (is_optional) salen de acá y
@@ -279,6 +308,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         icon: info.icon,
         badge: info.label,
         done: planCheckByKey.get(`${date}:${b.blockId}`) === "done",
+        status: (planCheckByKey.get(`${date}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
         autoTime: false,
         editHref: `/dashboard?date=${date}`,
         habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
@@ -337,13 +367,14 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       const start = hasTime ? toMinutes(h.horaSugerida as string) : habitCursor;
       if (!hasTime) habitCursor += HABIT_DURATION;
       const currentValue = valueByHabit.get(h.id) ?? 0;
-      const done = h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : doneHabitIds.has(h.id);
+      const status = habitStatusFor(h.id, h.targetValue, currentValue);
       return {
         id: h.id,
         name: h.name,
         start,
         autoTime: !hasTime,
-        done,
+        done: status === "done",
+        status,
         targetValue: h.targetValue,
         unit: h.unit,
         countSteps: h.countSteps,
@@ -351,13 +382,28 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       };
     });
 
+  // Estado de ocurrencia de un hábito (virtual o materializado): con meta
+  // (target_value), 'done' exige ADEMÁS llegar a la meta — un
+  // status='done' con value < target es progreso parcial, no día
+  // cumplido (ver lib/habits/counter.ts). missed/skipped explícitos
+  // (escritos por las nuevas acciones ✗/⏭) valen igual con o sin meta.
+  function habitStatusFor(activityId: string, targetValue: number | null, currentValue: number): OccurrenceStatus {
+    const rowStatus = habitOccurrenceStatus(activityId);
+    if (rowStatus !== "done") return rowStatus;
+    if (targetValue != null) return isCounterDone(currentValue, targetValue) ? "done" : "pending";
+    return "done";
+  }
+
   // Un hábito "habito" materializado como bloque real puede tener meta
   // (target_value) igual que uno virtual — done depende de llegar a la
   // meta, no de la mera existencia del log (ver isCounterDone).
   function isHabitDone(activityId: string): boolean {
     const info = habitInfoById.get(activityId);
-    if (info?.targetValue != null) return isCounterDone(valueByHabit.get(activityId), info.targetValue);
-    return doneHabitIds.has(activityId);
+    return habitStatusFor(activityId, info?.targetValue ?? null, valueByHabit.get(activityId) ?? 0) === "done";
+  }
+  function habitStatusForBlock(activityId: string): OccurrenceStatus {
+    const info = habitInfoById.get(activityId);
+    return habitStatusFor(activityId, info?.targetValue ?? null, valueByHabit.get(activityId) ?? 0);
   }
   function habitCounterFields(activityId: string) {
     const info = habitInfoById.get(activityId);
@@ -401,6 +447,12 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
             : b.itemType === "task" && b.itemId
               ? taskById.get(b.itemId)?.status === "completada"
               : false,
+        status:
+          b.itemType === "habito" && b.itemId
+            ? habitStatusForBlock(b.itemId)
+            : b.itemType === "task" && b.itemId
+              ? taskOccurrenceStatus(b.itemId, taskById.get(b.itemId)?.status === "completada")
+              : "pending",
         autoTime: false,
         editHref: `/dashboard/agenda?date=${date}&edit=${b.id}`,
         ...(b.itemType === "habito" && b.itemId ? habitCounterFields(b.itemId) : {}),
@@ -420,6 +472,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
     icon: "🔁",
     badge: h.autoTime ? "Hábito · sin hora" : "Hábito",
     done: h.done,
+    status: h.status,
     autoTime: h.autoTime,
     editHref: null,
     targetValue: h.targetValue,
@@ -441,6 +494,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
     icon: TYPE_META.task.icon,
     badge: t.autoTime ? "Tarea · sin hora" : "Tarea",
     done: t.status === "completada",
+    status: taskOccurrenceStatus(t.id, t.status === "completada"),
     autoTime: t.autoTime,
     editHref: `/dashboard/agenda?date=${date}&pre=${t.id}#agregar-bloque`,
   }));

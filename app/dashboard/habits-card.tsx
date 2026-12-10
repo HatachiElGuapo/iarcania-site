@@ -22,10 +22,12 @@ export type HabitViewItem = {
   countSteps: number[] | null;
   currentValue: number;
   done: boolean;
+  status: "pending" | "done" | "missed" | "skipped";
   weeklyTarget: number | null;
   weekCount: number;
   weekStreak: number;
   streak: number;
+  protectors: number;
   week: { done: boolean; scheduled: boolean }[];
 };
 
@@ -142,7 +144,7 @@ function HabitRow({
             {h.currentValue}/{h.targetValue}
             {h.unit ? ` ${h.unit}` : ""}
           </span>
-          <Badge tone="warm">🔥 {h.streak}</Badge>
+          <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
           <div
@@ -188,7 +190,7 @@ function HabitRow({
               <span key={i} className={`h-3.5 w-[7px] rounded-[2px] ${c.done ? "bg-success/25" : "bg-surface-2"}`} />
             ))}
           </span>
-          <Badge tone="warm">🔥 {h.streak}</Badge>
+          <Badge tone="warm">🔥 {h.streak}{h.protectors > 0 ? ` · 🛡️ ${h.protectors}` : ""}</Badge>
         </>
       )}
     </SafeActionButton>

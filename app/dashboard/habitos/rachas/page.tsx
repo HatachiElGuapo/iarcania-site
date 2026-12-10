@@ -46,7 +46,7 @@ export default async function RachasPage() {
   const [dailyLogs, weeklyLogs, monthlyLogs] = await Promise.all([
     dailyIds.length || weeklyTargetIds.length
       ? db
-          .select({ activityId: activityLogs.activityId, date: activityLogs.date })
+          .select({ activityId: activityLogs.activityId, date: activityLogs.date, status: activityLogs.status })
           .from(activityLogs)
           .where(
             and(eq(activityLogs.userId, userId), inArray(activityLogs.activityId, [...dailyIds, ...weeklyTargetIds])),
@@ -81,11 +81,15 @@ export default async function RachasPage() {
   ]);
 
   const datesByActivity = new Map<string, string[]>();
+  const statusByActivity = new Map<string, Map<string, "done" | "missed" | "skipped">>();
   for (const log of dailyLogs) {
     const list = datesByActivity.get(log.activityId) ?? [];
     list.push(log.date);
     datesByActivity.set(log.activityId, list);
+    if (!statusByActivity.has(log.activityId)) statusByActivity.set(log.activityId, new Map());
+    statusByActivity.get(log.activityId)!.set(log.date, log.status as "done" | "missed" | "skipped");
   }
+  const createdAtByActivity = new Map(habits.map((h) => [h.id, h.createdAt.toISOString().slice(0, 10)]));
   const doneThisWeek = new Set(weeklyLogs.map((l) => l.activityId));
   const doneThisMonth = new Set(monthlyLogs.map((l) => l.activityId));
 
@@ -107,7 +111,15 @@ export default async function RachasPage() {
                 <span className="text-right">Racha</span>
               </TableHead>
               {habits.map((h) => {
-                const { indicator, tone } = streakIndicator(h, today, datesByActivity, doneThisWeek, doneThisMonth);
+                const { indicator, tone } = streakIndicator(
+                  h,
+                  today,
+                  datesByActivity,
+                  statusByActivity,
+                  createdAtByActivity,
+                  doneThisWeek,
+                  doneThisMonth,
+                );
                 return (
                   <TableRow key={h.id} cols={COLS}>
                     <span className="truncate text-ink">{h.name}</span>
@@ -120,7 +132,15 @@ export default async function RachasPage() {
           </div>
           <div className="flex flex-col gap-1.5 md:hidden">
             {habits.map((h) => {
-              const { indicator, tone } = streakIndicator(h, today, datesByActivity, doneThisWeek, doneThisMonth);
+              const { indicator, tone } = streakIndicator(
+                h,
+                today,
+                datesByActivity,
+                statusByActivity,
+                createdAtByActivity,
+                doneThisWeek,
+                doneThisMonth,
+              );
               return (
                 <ListCard key={h.id}>
                   <div className="min-w-0 flex-1">
@@ -142,6 +162,8 @@ function streakIndicator(
   h: { id: string; frequency: string; weeklyTarget: number | null; diasSemana: number[] | null },
   today: string,
   datesByActivity: Map<string, string[]>,
+  statusByActivity: Map<string, Map<string, "done" | "missed" | "skipped">>,
+  createdAtByActivity: Map<string, string>,
   doneThisWeek: Set<string>,
   doneThisMonth: Set<string>,
 ): { indicator: string; tone: string } {
@@ -154,11 +176,17 @@ function streakIndicator(
   }
   if (h.frequency === "diaria") {
     // diasSemana (ver lib/habits/schedule.ts): los días que no aplican no
-    // rompen ni cuentan la racha.
-    const streak = computeDailyStreak(datesByActivity.get(h.id) ?? [], today, h.diasSemana);
-    return streak > 0
-      ? { indicator: `🔥 ${streak} día${streak === 1 ? "" : "s"}`, tone: "text-accent-warm" }
-      : { indicator: "—", tone: "text-ink-dim" };
+    // rompen ni cuentan la racha. Propios ❄️/🛡️ de ESTE hábito (lib/streak/
+    // shared.ts), nunca mezclados con los de otro hábito ni con Plan.
+    const { streak, protectors } = computeDailyStreak(
+      statusByActivity.get(h.id) ?? new Map(),
+      createdAtByActivity.get(h.id) ?? today,
+      today,
+      h.diasSemana,
+    );
+    if (streak === 0) return { indicator: "—", tone: "text-ink-dim" };
+    const shield = protectors > 0 ? ` · 🛡️ ${protectors}` : "";
+    return { indicator: `🔥 ${streak} día${streak === 1 ? "" : "s"}${shield}`, tone: "text-accent-warm" };
   }
   if (h.frequency === "semanal") {
     const ok = doneThisWeek.has(h.id);
