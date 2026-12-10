@@ -2,7 +2,7 @@ import type { ResolvedBlock, ResolvedEvent } from "@/lib/plan/resolve";
 import { kindInfo } from "@/lib/plan/kinds";
 import { BlockIcon } from "@/lib/icons/habit-icons";
 import { planCardWrapperClass } from "@/lib/plan/block-style";
-import { PlanCheckButton, PlanSkipButton } from "./block-check";
+import { PlanCheckButton, PlanMissedButton } from "./block-check";
 import { PlanBlockMenu } from "./block-menu";
 import { Badge, EmptyState } from "@/components/ui";
 
@@ -53,7 +53,7 @@ export function HouseholdPlanSection({
                     const check = checkByBlockId.get(b.blockId);
                     const kind = kindInfo(b.kind);
                     const isDone = check?.status === "done";
-                    const isSkipped = check?.status === "skipped";
+                    const isMissed = check?.status === "missed";
                     return (
                       <div key={b.blockId} className={`rounded-ui border px-2.5 py-2 ${planCardWrapperClass(isDone)}`}>
                         <div className="flex items-start gap-2">
@@ -81,17 +81,17 @@ export function HouseholdPlanSection({
                             >
                               ✓
                             </PlanCheckButton>
-                            <PlanSkipButton
+                            <PlanMissedButton
                               date={date}
                               blockId={b.blockId}
-                              isSkipped={isSkipped}
+                              isMissed={isMissed}
                               disabled={disabled}
                               className={`focus-ring rounded-ui border px-1.5 py-1 text-[11px] ${
-                                isSkipped ? "border-danger/40 bg-danger/12 text-danger" : "border-line text-ink-dim"
+                                isMissed ? "border-danger/40 bg-danger/12 text-danger" : "border-line text-ink-dim"
                               }`}
                             >
                               ✗
-                            </PlanSkipButton>
+                            </PlanMissedButton>
                             <PlanBlockMenu
                               date={date}
                               blockId={b.blockId}

@@ -68,18 +68,26 @@ ya existía:
 sola fila por hábito/día (antes los "vicios" podían tener varias, una
 por click).
 
-**Nota sobre `plan_checks` y 'skipped':** la Server Action `setCheck`/
-`applyBlockCheck` SIGUE aceptando `status='skipped'` a nivel de código —
-no se restringió ahí a propósito, porque un botón **pre-existente** y
-sin relación con esta feature (`PlanSkipButton` en
-`app/dashboard/plan/block-check.tsx`, usado en el panel "Pendientes de
-ayer" de `app/dashboard/page.tsx`/`household-section.tsx` para
-descartar un recordatorio de Plan vencido) todavía lo necesita. Lo que
-se quitó es el CAMINO NUEVO: `skippedActionFor()` en
-`lib/plan/primary-action.ts` devuelve `null` para bloques de Plan, así
-que el botón ⏭ de "Tu día" (`OccurrenceButtons`) nunca llega a
-ofrecerse para un bloque — pero la capacidad de la Server Action sigue
-ahí para ese otro botón, que no es parte de este cambio.
+**Nota sobre `plan_checks` y 'skipped' (actualizada 11 dic):** ya no
+queda NINGÚN botón en la app que escriba `status='skipped'` en
+`plan_checks`. Había un segundo botón, `PlanSkipButton` — pre-existente,
+sin relación con el feature de "Tu día" — usado en el panel "Pendientes
+de ayer" (`app/dashboard/page.tsx`) y en `household-section.tsx` (Plan
+de la casa, otras personas) para descartar un recordatorio de Plan
+vencido. Se cambió a `PlanMissedButton` (`status='missed'`, mismo botón
+✗ que usa "Tu día") — descartar un pendiente de ayer ahora cuenta como
+fallo real de racha en vez de quedar neutral. `PlanSkipButton` se borró
+del código (`app/dashboard/plan/block-check.tsx`), ya no tiene
+llamadores.
+
+La Server Action `setCheck`/`applyBlockCheck` sigue aceptando
+`status='skipped'` como valor válido a nivel de código y la columna
+`plan_checks.status`/el `CHECK` de la base lo sigue permitiendo —
+**no se tocó nada de eso, ni se migraron las filas viejas**: los
+`'skipped'` que ya existen en la base quedan exactamente como están, y
+la función de racha sigue leyéndolos como neutrales (ver abajo). Lo
+único que cambió es que ya no hay ningún camino en la UI que genere un
+`'skipped'` NUEVO.
 
 ## Decisiones de alcance
 
@@ -120,11 +128,11 @@ los tenía) y Plan (`lib/plan/streak-pure.ts`, que ya los tenía).
   disponible.
 - Saltado (`'skipped'`) es invisible para esta mecánica: no es un
   fallo, no recarga nada, y no corta la secuencia de "consecutivos"
-  (fallo → saltado → fallo = 2 fallos seguidos). Ya no hay botón para
-  generar un `'skipped'` nuevo en hábitos/Plan (ver "Decisiones de
-  alcance") — esta regla sigue existiendo para el historial viejo de
-  `plan_checks` y para `PlanSkipButton` (el botón pre-existente,
-  ajeno a esta feature, que sí sigue escribiendo `'skipped'`).
+  (fallo → saltado → fallo = 2 fallos seguidos). Ya no hay NINGÚN botón
+  en la app que genere un `'skipped'` nuevo (ni para hábitos/Plan en
+  "Tu día", ni en "Pendientes de ayer"/Plan de la casa, que ahora usan
+  `'missed'` — ver la nota de arriba) — esta regla sigue viva solo para
+  leer el historial viejo que ya tenía `'skipped'` antes de este cambio.
 - +1 protector cada 3 días buenos consecutivos (tope 2). Un fallo
   (incluso el gratis) reinicia ese contador; uno saltado no.
 - El día de hoy nunca cuenta como fallo hasta que termine.
@@ -140,6 +148,10 @@ propio streak/❄️/🛡️, completamente independientes entre sí.
 - `/dashboard/agenda` — pinta missed/skipped en los eventos del día.
 - `/dashboard/habitos/rachas` — racha diaria con 🛡️ protectores.
 - `app/api/plan/streak-debug` — refleja el nuevo cómputo (deriveDayStates).
+- Panel "Plan · sin marcar" (Pendientes de ayer, `/dashboard`) y "Plan de
+  la casa" (`household-section.tsx`): descartar un pendiente vencido ya
+  no es neutral — ahora cuenta como fallo real de racha (`PlanMissedButton`,
+  `status='missed'`, antes `PlanSkipButton`/`'skipped'`).
 
 ## Migración de esquema
 

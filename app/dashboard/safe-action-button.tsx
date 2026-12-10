@@ -79,6 +79,7 @@ export function SafeActionButton({
   className,
   disabled,
   onResult,
+  ariaLabel,
   children,
 }: {
   action: (formData: FormData) => Promise<unknown> | void;
@@ -86,6 +87,7 @@ export function SafeActionButton({
   className?: string;
   disabled?: boolean;
   onResult?: (result: unknown) => void;
+  ariaLabel?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -115,7 +117,7 @@ export function SafeActionButton({
   }
 
   return (
-    <button type="button" onClick={handleClick} disabled={disabled || pending} className={className}>
+    <button type="button" onClick={handleClick} disabled={disabled || pending} className={className} aria-label={ariaLabel}>
       {children}
     </button>
   );

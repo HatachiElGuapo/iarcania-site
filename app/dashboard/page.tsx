@@ -52,7 +52,7 @@ import { DayTimeline } from "./day-timeline";
 import { PlanBlockMenu } from "./plan/block-menu";
 import { TaskHabitMenu } from "./day-row-menu";
 import { SafeActionButton } from "./safe-action-button";
-import { PlanCheckButton, PlanSkipButton } from "./plan/block-check";
+import { PlanCheckButton, PlanMissedButton } from "./plan/block-check";
 import { DeferButton } from "./plan/defer-button";
 import { PendingPanel } from "./pending-panel";
 import { OverduePanel, type OverdueTask } from "./overdue-panel";
@@ -649,7 +649,7 @@ export default async function RutinasPage({
             </a>
           }
         >
-          <p className="mb-2.5 text-meta text-ink-dim">De ayer — ni hecho ni saltado. Marcalos para no perder el rastro.</p>
+          <p className="mb-2.5 text-meta text-ink-dim">De ayer — sin marcar. Marcalos para no perder el rastro.</p>
           <div className="flex flex-col gap-1.5">
             {planPending.map((b) => {
               const kind = kindInfo(b.kind);
@@ -669,14 +669,14 @@ export default async function RutinasPage({
                   >
                     ✓
                   </PlanCheckButton>
-                  <PlanSkipButton
+                  <PlanMissedButton
                     date={b.date}
                     blockId={b.blockId}
-                    isSkipped={false}
+                    isMissed={false}
                     className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
                   >
                     ✗
-                  </PlanSkipButton>
+                  </PlanMissedButton>
                 </div>
               );
             })}
@@ -1052,14 +1052,14 @@ function MobileHoy({
                   >
                     ✓
                   </PlanCheckButton>
-                  <PlanSkipButton
+                  <PlanMissedButton
                     date={b.date}
                     blockId={b.blockId}
-                    isSkipped={false}
+                    isMissed={false}
                     className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
                   >
                     ✗
-                  </PlanSkipButton>
+                  </PlanMissedButton>
                 </ListCard>
               );
             })}

@@ -31,7 +31,7 @@ function usePlanToast() {
   };
 }
 
-// Checkbox principal de un bloque — ✓ hecho / ✗ saltado, con toast de
+// Checkbox principal de un bloque — ✓ hecho / ✗ no lo hice, con toast de
 // felicitación/racha. Usado en la grilla de escritorio y en la lista móvil
 // (ver `compact`, que cambia solo el tamaño).
 export function PlanCheckButton({
@@ -56,6 +56,7 @@ export function PlanCheckButton({
       fields={{ date, blockId, status: isDone ? "" : "done" }}
       disabled={disabled}
       onResult={onResult}
+      ariaLabel="Marcar hecho"
       className={className}
     >
       {children}
@@ -63,9 +64,10 @@ export function PlanCheckButton({
   );
 }
 
-// "No lo hice" — a diferencia de PlanSkipButton, cuenta como fallo de
-// racha/cumplimiento (ver lib/plan/streak-pure.ts). Tocar de nuevo el
-// estado activo lo vuelve a pendiente.
+// "No lo hice" — cuenta como fallo de racha/cumplimiento (ver
+// lib/plan/streak-pure.ts), a diferencia del extinto PlanSkipButton
+// ('skipped', neutral). Tocar de nuevo el estado activo lo vuelve a
+// pendiente.
 export function PlanMissedButton({
   date,
   blockId,
@@ -88,35 +90,7 @@ export function PlanMissedButton({
       fields={{ date, blockId, status: isMissed ? "" : "missed" }}
       disabled={disabled}
       onResult={onResult}
-      className={className}
-    >
-      {children}
-    </SafeActionButton>
-  );
-}
-
-export function PlanSkipButton({
-  date,
-  blockId,
-  isSkipped,
-  className,
-  disabled,
-  children,
-}: {
-  date: string;
-  blockId: string;
-  isSkipped: boolean;
-  className?: string;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  const onResult = usePlanToast();
-  return (
-    <SafeActionButton
-      action={setCheck}
-      fields={{ date, blockId, status: isSkipped ? "" : "skipped" }}
-      disabled={disabled}
-      onResult={onResult}
+      ariaLabel="No lo hice"
       className={className}
     >
       {children}
