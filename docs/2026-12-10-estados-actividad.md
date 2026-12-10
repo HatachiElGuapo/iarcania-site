@@ -102,18 +102,86 @@ propio streak/❄️/🛡️, completamente independientes entre sí.
 ## Migración de esquema
 
 `drizzle/0049_estados_actividad.sql` (columna/constraint/tabla) +
-`scripts/migrations/estados_actividad_vicios.sql` (dedupe de vicios,
-corre ENTRE 0049 y 0050) + `drizzle/0050_activity_logs_unique_index.sql`
-(índice único, separado a propósito — ver comentario en el archivo).
+`drizzle/0051_vicio_eventos.sql` (tabla de detalle de recaídas, no
+depende del dedupe — viaja CON 0049 en la primera pasada) +
+`scripts/migrations/estados_actividad_vicios.sql` (conversión de
+vicios, corre DESPUÉS de 0049+0051 y ANTES de 0050) +
+`drizzle/0050_activity_logs_unique_index.sql` (índice único, separado a
+propósito — ver comentario en el archivo).
 
-**Validado dos veces de punta a punta** contra una copia del backup de
+**Validado tres veces de punta a punta** contra copias del backup de
 producción (`pre_estados_20261210_1042.dump`, Postgres 16, vía Docker):
-una con los comandos SQL a mano, otra con el flujo oficial en dos
-pasadas de `npm run db:migrate` (0050 afuera de `drizzle/` → migrate →
-script de vicios → verificación → 0050 de vuelta → migrate otra vez).
-Checklist completo de producción (con el riesgo de n8n, que escribe
-directo en la misma base) en el hilo de la rama — pendiente de correr en
-producción hasta que esto se pruebe en el navegador.
+dos con el flujo oficial en dos pasadas de `npm run db:migrate` (0050
+afuera de `drizzle/` → migrate → script de conversión → verificación →
+0050 de vuelta → migrate otra vez) — la primera con 0049/0050 solos, la
+segunda (sobre una copia FRESCA, no la ya convertida) agregando 0051 a
+la primera pasada para probar el script de vicio_eventos. Checklist
+completo de producción (con el riesgo de n8n, que escribe directo en la
+misma base) más abajo — pendiente de correr en producción hasta que
+esto se pruebe en el navegador.
+
+### `vicio_eventos` — detalle opcional de una recaída
+
+```sql
+CREATE TABLE "vicio_eventos" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"activity_id" uuid NOT NULL,
+	"occurred_at" timestamp with time zone NOT NULL,
+	"emociones" text[],
+	"detonante" text,
+	"nota" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE "vicio_eventos" ADD CONSTRAINT "vicio_eventos_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade;
+ALTER TABLE "vicio_eventos" ADD CONSTRAINT "vicio_eventos_activity_id_activities_id_fk" FOREIGN KEY ("activity_id") REFERENCES "public"."activities"("id") ON DELETE cascade;
+CREATE INDEX "vicio_eventos_activity_occurred_idx" ON "vicio_eventos" USING btree ("activity_id","occurred_at");
+CREATE INDEX "vicio_eventos_user_idx" ON "vicio_eventos" USING btree ("user_id");
+```
+
+No decide el estado del día — eso sigue siendo la fila de
+`activity_logs` (✓/✗, lo único que lee la racha). Borrar todos los
+eventos de un día no lo vuelve a pendiente.
+
+### Script de conversión actualizado (ya no borra clicks, los preserva como eventos)
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE vicio_old_logs AS
+SELECT al.id, al.user_id, al.activity_id, al.date, al.created_at
+FROM activity_logs al
+JOIN activities a ON a.id = al.activity_id
+WHERE a.frequency = 'recurrente';
+
+-- 1) Cada click viejo → un evento, occurred_at = created_at.
+INSERT INTO vicio_eventos (user_id, activity_id, occurred_at, created_at)
+SELECT user_id, activity_id, created_at, created_at
+FROM vicio_old_logs;
+
+-- 2) Una fila 'missed' por cada (activity_id, date) distinto — la
+--    fecha ORIGINAL de los clicks, no una recalculada desde el
+--    timestamp (confirmado con datos reales: hay un vicio con clicks a
+--    las 22:50-23:xx Bogotá que caerían en el día siguiente si se
+--    recalculara desde occurred_at en UTC).
+INSERT INTO activity_logs (user_id, activity_id, date, value, status)
+SELECT user_id, activity_id, date, 0, 'missed'
+FROM vicio_old_logs
+GROUP BY user_id, activity_id, date;
+
+-- 3) Borrar los clicks viejos (ya preservados como eventos + el
+--    'missed' de arriba).
+DELETE FROM activity_logs WHERE id IN (SELECT id FROM vicio_old_logs);
+
+DROP TABLE vicio_old_logs;
+
+COMMIT;
+```
+
+Resultado contra los datos reales de prueba: 9 clicks viejos → 9 filas
+en `vicio_eventos` (sin emociones/detonante — no existían todavía) + 4
+filas `missed` en `activity_logs` (una por cada día distinto con algún
+click) — 0 duplicados después.
 
 ## Checklist de producción — comandos exactos
 
@@ -151,7 +219,11 @@ docker cp ~/backups/iarcania/pre_estados_prod_FECHA.dump postgres_personal:/tmp/
 docker exec postgres_personal pg_restore --clean --if-exists -U admin -d iarcania /tmp/restore.dump
 ```
 
-### c) Traer la rama y migrar SOLO 0049 (0050 afuera a propósito)
+### c) Traer la rama y migrar 0049+0051 (0050 afuera a propósito)
+
+`0051` (tabla `vicio_eventos`) no depende del dedupe de vicios —
+viaja junto con `0049` en esta primera pasada sin problema, solo `0050`
+(el índice único) necesita esperar.
 ```bash
 cd ~/servidor/iarcania
 git fetch origin
@@ -180,7 +252,8 @@ journal, 0050 no es que "se salte": **no existe** para la herramienta en
 ese momento, no hay ninguna condición que pueda hacer que se cuele. Esto
 no es teórico — lo probé en la copia local: con 0050 presente pero sin
 haber corrido el script de vicios, `db:migrate` intentó aplicar 0049 y
-0050 **en la misma transacción** y, al fallar 0050 por los duplicados,
+0050 (y 0051, que sí corresponde a esta pasada) **en la misma
+transacción** y, al fallar 0050 por los duplicados,
 Postgres revirtió también 0049 (confirmé con `\d activity_logs` que la
 columna `status` desaparecía). Por eso la única garantía real es que el
 archivo no esté en el disco durante esta pasada, no un chequeo de
@@ -250,6 +323,12 @@ ventana.
   guarda en `globalThis` para reusarse entre recargas, más un tope
   explícito (`max: 10`). Tampoco es de esta rama — afecta a cualquier
   sesión larga.
+
+## Pendiente — más adelante, no ahora
+
+Resumen de patrones de recaídas (horas y emociones más frecuentes) en
+`/dashboard/habitos/rachas` — pedido explícitamente para después, una
+vez que haya datos reales de `vicio_eventos` acumulados.
 
 ## Casos verificados
 
