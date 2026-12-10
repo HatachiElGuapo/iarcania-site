@@ -20,6 +20,19 @@ Tocar el botón del estado activo de nuevo vuelve a "pendiente" (sin pedir
 motivo ni confirmación). Guardado optimista: estado local primero,
 Server Action después, revertido si falla.
 
+**Dónde aparecen los botones** (todos reusan `occurrence-controls.tsx` —
+mismo hook, misma Server Action, mismo toast con Deshacer; marcar en uno
+se ve reflejado en los demás al recargar, porque todos leen la misma fila
+de `activity_logs`/`plan_checks`):
+- "Tu día" (`DayEventRow`/`MobileDayRow`) — hábito, tarea, bloque de Plan.
+- Tarjeta "Hábitos" del dashboard (`habits-card.tsx`).
+- `/dashboard/habitos` — las 6 pestañas de frecuencia (`habit-row.tsx`,
+  componente cliente nuevo porque la página es un Server Component).
+- Árbol de sub-hábitos dentro de un bloque/padre (`habit-tree-dnd.tsx`,
+  usado tanto por escritorio como por `MobileSubHabits`/
+  `SubHabitsDropdown`) — marcar ✗/⏭ en un hijo es independiente de su
+  padre/hermanos, igual que no cascada en ningún otro lugar.
+
 ## Dónde vive cada estado
 
 No hay una tabla nueva genérica — se extendió cada tabla de registro que
@@ -222,6 +235,21 @@ systemctl status iarcania
 ```
 Abrir el dashboard y confirmar que carga antes de dar por cerrada la
 ventana.
+
+## Bugs encontrados en pruebas y corregidos en esta rama
+
+- **Hidratación en `habit-tree-dnd.tsx`**: `DndContext` sin `id` dejaba
+  que dnd-kit generara `aria-describedby` con un contador interno — con
+  varios árboles montados en la misma página, no coincidía entre
+  servidor y cliente. Fix: `id={useId()}`. **No introducido por esta
+  rama** (el código es de 2026-11-19, antes de `feat/estados-habitos`).
+- **"sorry, too many clients already"**: `lib/db/client.ts` creaba un
+  pool de Postgres nuevo cada vez que `next dev` recargaba el módulo
+  (Fast Refresh), sin cerrar el anterior — una sesión larga de
+  desarrollo termina agotando `max_connections`. Fix: el cliente se
+  guarda en `globalThis` para reusarse entre recargas, más un tope
+  explícito (`max: 10`). Tampoco es de esta rama — afecta a cualquier
+  sesión larga.
 
 ## Casos verificados
 
