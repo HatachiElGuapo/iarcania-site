@@ -255,7 +255,7 @@ async function writeBlockCheckTx(
   block: { planId: string; personId: string },
   blockId: string,
   date: string,
-  status: "" | "done" | "skipped",
+  status: "" | "done" | "missed" | "skipped",
   note: string | null,
   resolvedText: string,
 ) {
@@ -445,7 +445,7 @@ export async function applyBlockCheck(
     revalidatePath("/dashboard/habitos/rachas");
     return undefined;
   }
-  if (status !== "done" && status !== "skipped") throw new Error("Estado inválido");
+  if (status !== "done" && status !== "missed" && status !== "skipped") throw new Error("Estado inválido");
 
   const [day] = resolvePlan(planData, effectiveDate, effectiveDate);
   const resolved = day?.blocksByPerson[block.personId]?.find((b) => b.blockId === blockId);
@@ -456,10 +456,10 @@ export async function applyBlockCheck(
     : { streak: 0, protectors: 0, best: 0 };
 
   await db.transaction(async (tx) => {
-    await writeBlockCheckTx(tx, block, blockId, effectiveDate, status as "done" | "skipped", note, resolved.text);
+    await writeBlockCheckTx(tx, block, blockId, effectiveDate, status as "done" | "missed" | "skipped", note, resolved.text);
     // Marcar el bloque cascada hacia TODOS sus hábitos (principales y
-    // secundarios) y su descendencia — saltar no marca nada, saltar no es
-    // "hacerlo".
+    // secundarios) y su descendencia — saltar o "no lo hice" no marca
+    // nada, ninguno de los dos es "hacerlo".
     if (status === "done") await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, true);
   });
 
@@ -1151,7 +1151,11 @@ export async function applyHabitToggle(
         .select({ status: planChecks.status })
         .from(planChecks)
         .where(and(eq(planChecks.blockId, info.blockId), eq(planChecks.date, date)));
-      if (existingCheckTx?.status === "skipped") continue;
+      // "skipped"/"missed" solo los escribe una acción explícita del
+      // usuario (PlanSkipButton/PlanMissedButton) — nunca este auto-check,
+      // así que respetarlos acá es respetar esa decisión manual, no
+      // pisarla con la cascada automática de hábitos.
+      if (existingCheckTx?.status === "skipped" || existingCheckTx?.status === "missed") continue;
 
       if (shouldBeDone && existingCheckTx?.status !== "done") {
         const [day] = resolvePlan(planData!, date, date);

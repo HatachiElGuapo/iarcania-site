@@ -63,6 +63,38 @@ export function PlanCheckButton({
   );
 }
 
+// "No lo hice" — a diferencia de PlanSkipButton, cuenta como fallo de
+// racha/cumplimiento (ver lib/plan/streak-pure.ts). Tocar de nuevo el
+// estado activo lo vuelve a pendiente.
+export function PlanMissedButton({
+  date,
+  blockId,
+  isMissed,
+  className,
+  disabled,
+  children,
+}: {
+  date: string;
+  blockId: string;
+  isMissed: boolean;
+  className?: string;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  const onResult = usePlanToast();
+  return (
+    <SafeActionButton
+      action={setCheck}
+      fields={{ date, blockId, status: isMissed ? "" : "missed" }}
+      disabled={disabled}
+      onResult={onResult}
+      className={className}
+    >
+      {children}
+    </SafeActionButton>
+  );
+}
+
 export function PlanSkipButton({
   date,
   blockId,

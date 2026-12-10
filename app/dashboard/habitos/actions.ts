@@ -482,6 +482,44 @@ export async function toggleLogTodayVoid(formData: FormData): Promise<void> {
   await toggleLogToday(formData);
 }
 
+// Marca la ocurrencia de HOY de este hábito como "no lo hice" (missed) o
+// "la salté" (skipped) — independiente de applyHabitToggle a propósito: a
+// diferencia de marcar hecho, esto NO cascada a padres ni al bloque de
+// Plan que lo enlaza (decisión de alcance, ver docs/2026-12-10-estados-
+// actividad.md) — solo cambia esta fila de activity_logs. Tocar de nuevo
+// el estado activo la vuelve a 'pending' (borra la fila). Si había
+// progreso parcial de un contador, se conserva en `value` — solo cambia
+// `status`.
+export async function markHabitOccurrence(
+  formData: FormData,
+): Promise<{ status: "pending" | "missed" | "skipped" }> {
+  const userId = await requireUserId();
+  const activityId = String(formData.get("activityId") || "");
+  const date = String(formData.get("date") || "");
+  const requested = String(formData.get("status") || "");
+  if (!activityId || !date || (requested !== "missed" && requested !== "skipped")) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
+
+  const [existing] = await db
+    .select({ id: activityLogs.id, status: activityLogs.status })
+    .from(activityLogs)
+    .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
+
+  if (existing?.status === requested) {
+    await db.delete(activityLogs).where(eq(activityLogs.id, existing.id));
+    revalidateAll();
+    return { status: "pending" };
+  }
+
+  if (existing) {
+    await db.update(activityLogs).set({ status: requested }).where(eq(activityLogs.id, existing.id));
+  } else {
+    await db.insert(activityLogs).values({ userId, activityId, date, value: 0, status: requested });
+  }
+  revalidateAll();
+  return { status: requested };
+}
+
 // Contador (para "vicios" u otros hábitos frequency='recurrente'): cada
 // click suma una fila nueva — el conteo del día es la cantidad de filas,
 // no un booleano. decrementLog quita la última en vez de todo el día, para
