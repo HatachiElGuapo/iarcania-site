@@ -17,7 +17,7 @@ import {
 // pero el recordatorio es un efecto global que no depende de qué pantalla
 // hizo el toggle (árbol, tarjetas, móvil). `fields.date` ya viaja en TODO
 // toggleLogToday/adjustCounter, así que siempre está disponible acá.
-function maybeShowReminder(result: unknown, fields: Record<string, string>) {
+export function maybeShowReminder(result: unknown, fields: Record<string, string>) {
   if (!result || typeof result !== "object" || !("reminder" in result)) return;
   const r = result as { reminder: { targetActivityId: string; text: string } | null };
   if (r.reminder && fields.date) {
@@ -37,7 +37,7 @@ function isStaleServerActionError(err: unknown): boolean {
   return err instanceof Error && /Failed to find Server Action/i.test(err.message);
 }
 
-function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) => void }) {
+export function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) => void }) {
   if (!result || typeof result !== "object") return;
   if ("toastMessage" in result) {
     const r = result as { done: boolean; toastMessage: string | null };

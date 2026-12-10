@@ -48,7 +48,6 @@ import { NewTaskSheet } from "./new-task-sheet";
 import { DayEventRow } from "./day-event-row";
 import { MobileDayRow } from "./mobile-day-row";
 import { DayTimeline } from "./day-timeline";
-import { primaryActionFor } from "@/lib/plan/primary-action";
 import { PlanBlockMenu } from "./plan/block-menu";
 import { TaskHabitMenu } from "./day-row-menu";
 import { SafeActionButton } from "./safe-action-button";
@@ -247,8 +246,11 @@ export default async function RutinasPage({
   }
 
   const events = [...dayEvents.events].sort((a, b) => a.start - b.start);
-  const doneToday = events.filter((e) => e.done).length;
-  const totalToday = events.length;
+  // skipped sale del denominador (neutral, "como si no estuviera
+  // planeada"); missed sigue contando (fallo, igual que no haberla hecho).
+  const countableEvents = events.filter((e) => e.status !== "skipped");
+  const doneToday = countableEvents.filter((e) => e.done).length;
+  const totalToday = countableEvents.length;
   const pctToday = totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0;
 
   // "Tu día" en 3 secciones por horario — el límite sale de configuración
@@ -256,9 +258,15 @@ export default async function RutinasPage({
   // se despliega sola mientras tenga algo sin hacer, se pliega al
   // completarse; nocturna se abre desde las 17:30 (solo relevante para
   // hoy — otros días queda cerrada hasta que se la abra a mano).
-  const morningEvents = events.filter((e) => e.start < MORNING_END_MIN);
-  const middayEvents = events.filter((e) => e.start >= MORNING_END_MIN && e.start < EVENING_START_MIN);
-  const nightEvents = events.filter((e) => e.start >= EVENING_START_MIN);
+  // Descartadas (✗/⏭) salen de las 3 secciones por horario y se agrupan
+  // aparte, al final — para que lo que sí falta hacer quede arriba y
+  // visible (pedido explícito: "tarde, quedarme solo con las que todavía
+  // voy a hacer").
+  const discardedEvents = events.filter((e) => e.status === "missed" || e.status === "skipped");
+  const activeEvents = events.filter((e) => e.status !== "missed" && e.status !== "skipped");
+  const morningEvents = activeEvents.filter((e) => e.start < MORNING_END_MIN);
+  const middayEvents = activeEvents.filter((e) => e.start >= MORNING_END_MIN && e.start < EVENING_START_MIN);
+  const nightEvents = activeEvents.filter((e) => e.start >= EVENING_START_MIN);
   const morningDone = morningEvents.filter((e) => e.done).length;
   const middayDone = middayEvents.filter((e) => e.done).length;
   const nightDone = nightEvents.filter((e) => e.done).length;
@@ -458,6 +466,7 @@ export default async function RutinasPage({
         upcomingAppointments={upcomingAppointments}
         planPending={planPending}
         events={events}
+        discardedEvents={discardedEvents}
         morningEvents={morningEvents}
         middayEvents={middayEvents}
         nightEvents={nightEvents}
@@ -748,6 +757,21 @@ export default async function RutinasPage({
               )}
             </div>
           </details>
+
+          {discardedEvents.length > 0 && (
+            <details className="overflow-hidden rounded-ui-lg border border-line bg-surface">
+              <summary className="flex cursor-pointer items-center gap-2.5 border-b border-line bg-surface-2 px-3.5 py-3">
+                <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                  Descartadas ({discardedEvents.length})
+                </span>
+              </summary>
+              <div className="flex flex-col divide-y divide-line">
+                {discardedEvents.map((e) => (
+                  <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -886,6 +910,7 @@ type MobileHoyProps = {
   upcomingAppointments: { id: string; title: string; type: string; datetime: Date }[];
   planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[];
   events: AgendaEvent[];
+  discardedEvents: AgendaEvent[];
   morningEvents: AgendaEvent[];
   middayEvents: AgendaEvent[];
   nightEvents: AgendaEvent[];
@@ -947,6 +972,7 @@ function MobileHoy({
   upcomingAppointments,
   planPending,
   events,
+  discardedEvents,
   morningEvents,
   middayEvents,
   nightEvents,
@@ -1151,6 +1177,21 @@ function MobileHoy({
           )}
         </div>
       </details>
+
+      {discardedEvents.length > 0 && (
+        <details className="overflow-hidden rounded-ui-lg border border-line bg-surface">
+          <summary className="flex cursor-pointer items-center gap-2.5 px-3.5 py-2.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+              Descartadas ({discardedEvents.length})
+            </span>
+          </summary>
+          <div className="flex flex-col gap-1.5 px-3.5 pb-3">
+            {discardedEvents.map((ev) => (
+              <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />
+            ))}
+          </div>
+        </details>
+      )}
 
       <ActionsCard
         hoy={{ date: today, ...hoyActions }}

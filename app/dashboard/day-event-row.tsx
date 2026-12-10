@@ -3,16 +3,13 @@
 import { useEffect, useState } from "react";
 import type { AgendaEvent } from "@/lib/agenda/day-events";
 import { fmtTime, fmtDuration } from "@/lib/agenda/time";
-import { primaryActionFor } from "@/lib/plan/primary-action";
 import { PlanBlockMenu } from "./plan/block-menu";
 import { SubHabitsDropdown } from "./plan/block-check";
 import { HabitTreeDnd } from "./plan/habit-tree-dnd";
 import { ExtrasSection } from "./plan/extras-section";
 import { useFlexibleBlockCollapse } from "./plan/flexible-collapse";
 import { TaskHabitMenu } from "./day-row-menu";
-import { SafeActionButton } from "./safe-action-button";
-import { useToast } from "@/components/ui/toast";
-import { pickBlockPraise, streakMilestoneCrossed, pickStreakMilestoneMessage, pickProtectorGainedMessage } from "@/lib/plan/praise";
+import { useOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { BlockIcon } from "@/lib/icons/habit-icons";
 import { planCardWrapperClass, planCardCheckboxClass } from "@/lib/plan/block-style";
 import type { HabitNode } from "@/lib/plan/sub-habits";
@@ -48,8 +45,8 @@ export function DayEventRow({
   secondaryGroups?: Record<SecondaryBand, SecondaryEntry[]>;
   readOnly?: boolean;
 }) {
-  const primary = primaryActionFor(ev, date);
-  const toast = useToast();
+  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useOccurrenceControls(ev, date);
+  const done = status === "done";
   const hasTree = (ev.habitChecks && ev.habitChecks.length > 0) || (ev.extras && ev.extras.length > 0) || false;
   const flexibleCount = ev.flexible ? countDeep(ev.habitChecks ?? []) : null;
   const isSecondaryBlock = ev.kind === "plan" && ev.planKind === "secundarios";
@@ -78,41 +75,17 @@ export function DayEventRow({
   const secondaryAllDone = secTotals ? secTotals.total === 0 || secTotals.done === secTotals.total : false;
   const { open: flexibleOpen, toggle: toggleFlexible } = useFlexibleBlockCollapse(
     ev.refId,
-    isSecondaryBlock ? secondaryAllDone : ev.done,
+    isSecondaryBlock ? secondaryAllDone : done,
   );
 
-  function handlePlanResult(result: unknown) {
-    if (!result || typeof result !== "object") return;
-    const r = result as {
-      done: boolean;
-      isMinimum: boolean;
-      allMinimumsDone: boolean;
-      streakBefore: number;
-      streakAfter: number;
-      protectorsBefore: number;
-      protectorsAfter: number;
-    };
-    if (!r.done) return;
-    const milestone = streakMilestoneCrossed(r.streakBefore, r.streakAfter);
-    if (milestone) {
-      toast.show({ message: pickStreakMilestoneMessage(milestone), tone: "success" });
-    } else if (r.protectorsAfter > r.protectorsBefore) {
-      toast.show({ message: pickProtectorGainedMessage(), tone: "success" });
-    } else {
-      toast.show({ message: pickBlockPraise(r), tone: "success" });
-    }
-  }
-
-  function handleHabitResult(result: unknown) {
-    if (!result || typeof result !== "object") return;
-    const r = result as { done: boolean; toastMessage: string | null };
-    if (r.toastMessage) toast.show({ message: r.toastMessage, tone: "success" });
-  }
+  // Descartada (missed/skipped): atenuada — missed con acento rojo suave,
+  // skipped en gris (sin rojo), igual tratamiento en MobileDayRow.
+  const rowAccent = status === "missed" ? "#F87171" : status === "skipped" ? "#8E8CA3" : ev.accent;
 
   const content = (
     <>
       <span
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border text-[12px] ${planCardCheckboxClass(ev.done)}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border text-[12px] ${planCardCheckboxClass(done)}`}
       >
         ✓
       </span>
@@ -130,7 +103,11 @@ export function DayEventRow({
         <span className="shrink-0 text-[17px]">{ev.icon}</span>
       )}
       <div className="min-w-0 flex-1">
-        <span className={`block truncate text-body ${ev.done ? "text-ink-dim line-through" : "text-ink"}`}>
+        <span
+          className={`block truncate text-body ${
+            done || status === "missed" ? "text-ink-dim line-through" : status === "skipped" ? "text-ink-dim" : "text-ink"
+          }`}
+        >
           {ev.title}
           {ev.flexible && (
             <span className="text-meta text-ink-dim">
@@ -146,7 +123,7 @@ export function DayEventRow({
       </div>
       <span
         className="shrink-0 rounded-full px-2 py-0.5 text-[10px]"
-        style={{ background: `${ev.accent}22`, color: ev.accent }}
+        style={{ background: `${rowAccent}22`, color: rowAccent }}
       >
         {ev.badge}
       </span>
@@ -157,26 +134,29 @@ export function DayEventRow({
 
   return (
     <div
-      className={
+      className={`${
         isPlanBlock
-          ? `my-1 flex flex-col gap-1 rounded-ui-lg border px-3 py-1 ${planCardWrapperClass(ev.done)}`
+          ? `my-1 flex flex-col gap-1 rounded-ui-lg border px-3 py-1 ${planCardWrapperClass(done)}`
           : "flex flex-col gap-1 px-3.5 py-1"
-      }
+      } ${status === "missed" || status === "skipped" ? "opacity-60" : ""}`}
     >
       <div className="flex items-center gap-2">
-        {primary ? (
-          <SafeActionButton
-            action={primary.action}
-            fields={primary.fields}
-            disabled={readOnly}
-            onResult={ev.kind === "plan" ? handlePlanResult : handleHabitResult}
-            className="focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-ui py-2.5 text-left transition-colors duration-120 hover:bg-surface-2"
-          >
-            {content}
-          </SafeActionButton>
-        ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5">{content}</div>
-        )}
+        <button
+          type="button"
+          onClick={tapPrimary}
+          disabled={readOnly || pending}
+          className="focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-ui py-2.5 text-left transition-colors duration-120 hover:bg-surface-2"
+        >
+          {content}
+        </button>
+        <OccurrenceButtons
+          status={status}
+          canMissed={canMissed}
+          canSkipped={canSkipped}
+          onMissed={tapMissed}
+          onSkipped={tapSkipped}
+          disabled={readOnly || pending}
+        />
         {((ev.flexible && hasTree) || isSecondaryBlock) && (
           <button
             type="button"

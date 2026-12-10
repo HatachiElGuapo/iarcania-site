@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import type { AgendaEvent } from "@/lib/agenda/day-events";
 import { fmtTime, fmtDuration } from "@/lib/agenda/time";
-import { primaryActionFor } from "@/lib/plan/primary-action";
 import { BlockIcon } from "@/lib/icons/habit-icons";
 import { ListCard } from "@/components/ui/list-card";
 import { PlanBlockMenu } from "./plan/block-menu";
@@ -12,7 +11,7 @@ import { HabitTreeDnd } from "./plan/habit-tree-dnd";
 import { ExtrasSection } from "./plan/extras-section";
 import { useFlexibleBlockCollapse } from "./plan/flexible-collapse";
 import { TaskHabitMenu } from "./day-row-menu";
-import { SafeActionButton } from "./safe-action-button";
+import { useOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { planCardWrapperClass, planCardCheckboxClass } from "@/lib/plan/block-style";
 import type { HabitNode } from "@/lib/plan/sub-habits";
 import { cascadeDoneInGroups, countTotals, updateValueInGroups, SecondaryModalContent } from "./secondary-section";
@@ -46,7 +45,8 @@ export function MobileDayRow({
   secondaryGroups?: Record<SecondaryBand, SecondaryEntry[]>;
   readOnly?: boolean;
 }) {
-  const primary = primaryActionFor(ev, date);
+  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useOccurrenceControls(ev, date);
+  const done = status === "done";
   const hasTree = (ev.habitChecks && ev.habitChecks.length > 0) || (ev.extras && ev.extras.length > 0);
   const flexibleCount = ev.flexible ? countDeep(ev.habitChecks ?? []) : null;
   const isSecondaryBlock = ev.kind === "plan" && ev.planKind === "secundarios";
@@ -75,16 +75,22 @@ export function MobileDayRow({
   const secondaryAllDone = secTotals ? secTotals.total === 0 || secTotals.done === secTotals.total : false;
   const { open: flexibleOpen, toggle: toggleFlexible } = useFlexibleBlockCollapse(
     ev.refId,
-    isSecondaryBlock ? secondaryAllDone : ev.done,
+    isSecondaryBlock ? secondaryAllDone : done,
   );
 
+  // Descartada (missed/skipped): atenuada — missed con acento rojo suave
+  // en el borde, skipped en gris (sin rojo), igual tratamiento en
+  // DayEventRow (escritorio).
+  const rowAccent = status === "missed" ? "#F87171" : status === "skipped" ? "#8E8CA3" : ev.accent;
   const row = (
     <ListCard
-      accent={ev.accent}
-      className={`w-full min-w-0 box-border ${ev.kind === "plan" ? planCardWrapperClass(ev.done) : ""}`}
+      accent={rowAccent}
+      className={`w-full min-w-0 box-border ${ev.kind === "plan" ? planCardWrapperClass(done) : ""} ${
+        status === "missed" || status === "skipped" ? "opacity-60" : ""
+      }`}
     >
       <span
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border text-[12px] ${planCardCheckboxClass(ev.done)}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border text-[12px] ${planCardCheckboxClass(done)}`}
       >
         ✓
       </span>
@@ -102,7 +108,11 @@ export function MobileDayRow({
         <span className="shrink-0 text-[16px]">{ev.icon}</span>
       )}
       <div className="min-w-0 flex-1">
-        <div className={`truncate text-[15px] leading-tight ${ev.done ? "text-ink-dim line-through" : "text-ink"}`}>
+        <div
+          className={`truncate text-[15px] leading-tight ${
+            done || status === "missed" ? "text-ink-dim line-through" : status === "skipped" ? "text-ink-dim" : "text-ink"
+          }`}
+        >
           {ev.title}
           {ev.flexible && (
             <span className="text-[11px] text-ink-dim">
@@ -136,13 +146,17 @@ export function MobileDayRow({
   return (
     <div className="flex w-full min-w-0 flex-col gap-1 box-border">
       <div className="flex w-full min-w-0 items-center gap-2 box-border">
-        {primary ? (
-          <SafeActionButton action={primary.action} fields={primary.fields} disabled={readOnly} className="contents min-w-0 flex-1">
-            {row}
-          </SafeActionButton>
-        ) : (
-          <div className="min-w-0 flex-1">{row}</div>
-        )}
+        <button type="button" onClick={tapPrimary} disabled={readOnly || pending} className="contents min-w-0 flex-1">
+          {row}
+        </button>
+        <OccurrenceButtons
+          status={status}
+          canMissed={canMissed}
+          canSkipped={canSkipped}
+          onMissed={tapMissed}
+          onSkipped={tapSkipped}
+          disabled={readOnly || pending}
+        />
         <div className="flex w-11 shrink-0 items-center justify-end gap-2">
           {ev.kind === "plan" && (
             <PlanBlockMenu date={date} blockId={ev.refId} startTime={fmtTime(ev.start)} text={ev.title} />
