@@ -233,8 +233,11 @@ export function HabitsCard({
     setHabitsView((prev) => prev.map((h) => (h.id === id ? { ...h, currentValue: value, done } : h)));
   }
 
-  const doneToday = habitsView.filter((h) => h.done).length;
-  const total = habitsView.length;
+  // skipped sale del denominador (neutral) — mismo criterio que
+  // doneToday/totalToday del dashboard (app/dashboard/page.tsx).
+  const countable = habitsView.filter((h) => h.status !== "skipped");
+  const doneToday = countable.filter((h) => h.done).length;
+  const total = countable.length;
 
   return (
     <CompactModalCard

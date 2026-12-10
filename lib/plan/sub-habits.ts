@@ -117,11 +117,14 @@ export async function loadHabitTreesByBlock(
   const allIds = [...level1Ids, ...level2Ids, ...level3Rows.map((r) => r.id)];
   const todayLogs = allIds.length
     ? await db
-        .select({ activityId: activityLogs.activityId, value: activityLogs.value })
+        .select({ activityId: activityLogs.activityId, value: activityLogs.value, status: activityLogs.status })
         .from(activityLogs)
         .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date), inArray(activityLogs.activityId, allIds)))
     : [];
   const valueById = new Map(todayLogs.map((l) => [l.activityId, l.value]));
+  // Un log 'missed'/'skipped' nunca es "hecho" para el árbol, sin importar
+  // value/meta — status manda (ver docs/2026-12-10-estados-actividad.md).
+  const statusById = new Map(todayLogs.map((l) => [l.activityId, l.status]));
 
   // activities.dias_semana: un hijo/nieto que no aplica HOY se saca del
   // árbol por completo — no se muestra y no cuenta para el done de su
@@ -146,7 +149,7 @@ export async function loadHabitTreesByBlock(
     const childRows = childrenByParent.get(r.id) ?? [];
     const children = childRows.map(buildNode);
     const currentValue = valueById.get(r.id) ?? 0;
-    const ownDone = isCounterDone(valueById.get(r.id), r.targetValue);
+    const ownDone = statusById.get(r.id) === "done" && isCounterDone(valueById.get(r.id), r.targetValue);
     const done = ownDone || (children.length > 0 && children.every((c) => c.done));
     return {
       activityId: r.id,

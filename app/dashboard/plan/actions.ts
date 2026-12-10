@@ -167,10 +167,10 @@ async function collectDescendantIdsTx(tx: DbTx, activityId: string, date: string
 // aplica ese día no cuenta para nada, ni para bien ni para mal.
 async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: string, date: string): Promise<boolean> {
   const [log] = await tx
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.userId, userId), eq(activityLogs.activityId, activityId), eq(activityLogs.date, date)));
-  if (log) {
+  if (log?.status === "done") {
     const [activity] = await tx.select({ targetValue: activities.targetValue }).from(activities).where(eq(activities.id, activityId));
     if (isCounterDone(log.value, activity?.targetValue)) return true;
   }
@@ -195,10 +195,10 @@ async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: stri
 // solo para leerla).
 async function isActivityDoneOnDate(userId: string, activityId: string, date: string): Promise<boolean> {
   const [log] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.userId, userId), eq(activityLogs.activityId, activityId), eq(activityLogs.date, date)));
-  if (log) {
+  if (log?.status === "done") {
     const [activity] = await db.select({ targetValue: activities.targetValue }).from(activities).where(eq(activities.id, activityId));
     if (isCounterDone(log.value, activity?.targetValue)) return true;
   }
@@ -218,12 +218,21 @@ async function setLogsForIdsTx(tx: DbTx, userId: string, ids: string[], date: st
   if (ids.length === 0) return;
   if (done) {
     const existing = await tx
-      .select({ activityId: activityLogs.activityId })
+      .select({ activityId: activityLogs.activityId, status: activityLogs.status })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date), inArray(activityLogs.activityId, ids)));
     const existingSet = new Set(existing.map((e) => e.activityId));
     const toInsert = ids.filter((id) => !existingSet.has(id));
     if (toInsert.length) await tx.insert(activityLogs).values(toInsert.map((id) => ({ userId, activityId: id, date })));
+    // Una fila que ya existía con status missed/skipped (marcada a mano)
+    // pasa a done igual que si no existiera — la cascada de "hecho" manda.
+    const toFlip = existing.filter((e) => e.status !== "done").map((e) => e.activityId);
+    if (toFlip.length) {
+      await tx
+        .update(activityLogs)
+        .set({ status: "done" })
+        .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date), inArray(activityLogs.activityId, toFlip)));
+    }
   } else {
     await tx
       .delete(activityLogs)

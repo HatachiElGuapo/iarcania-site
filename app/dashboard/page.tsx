@@ -350,7 +350,7 @@ export default async function RutinasPage({
         a.sortOrder - b.sortOrder ||
         a.name.localeCompare(b.name),
     );
-  const habitsDoneToday = habitsView.filter((h) => h.done).length;
+  const habitsDoneToday = habitsView.filter((h) => h.status !== "skipped" && h.done).length;
 
   // Plan: bloques de AYER (y solo ayer) que quedaron sin marcar (ni hecho
   // ni saltado) — para cerrarlos rápido antes de que se pierda el rastro.

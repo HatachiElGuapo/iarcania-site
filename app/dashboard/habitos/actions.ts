@@ -386,14 +386,16 @@ export async function toggleLogToday(formData: FormData): Promise<{
     .where(and(eq(activities.id, activityId), eq(activities.userId, userId)));
 
   const [existing] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
   // Para un hábito contador, "hecho" depende de llegar a la meta, no de la
   // mera existencia del log (puede haber un log con valor parcial, todavía
   // no hecho) — marcar a mano siempre alterna el estado REAL, nunca solo la
-  // existencia de la fila.
-  const wasDone = isCounterDone(existing?.value, activity?.targetValue);
+  // existencia de la fila. Una fila missed/skipped nunca es "hecho", sin
+  // importar su value — tocar ✓ sobre ella la convierte a done, no la
+  // borra (ver docs/2026-12-10-estados-actividad.md).
+  const wasDone = existing?.status === "done" && isCounterDone(existing.value, activity?.targetValue);
   const done = !wasDone;
 
   const isPrincipal = activity?.frequency === "diaria";
@@ -432,23 +434,29 @@ export async function toggleLogToday(formData: FormData): Promise<{
       );
     // diasSemana (ver lib/habits/schedule.ts): un hábito que no aplica hoy
     // no cuenta para "día cumplido" — como si no existiera ese día.
-    const dailyHabits = dailyHabitsRaw.filter((h) => isScheduledOnDate(h.diasSemana, date));
-    if (dailyHabits.length > 0) {
-      const targetById = new Map(dailyHabits.map((h) => [h.id, h.targetValue]));
+    const scheduledHabits = dailyHabitsRaw.filter((h) => isScheduledOnDate(h.diasSemana, date));
+    if (scheduledHabits.length > 0) {
+      const targetById = new Map(scheduledHabits.map((h) => [h.id, h.targetValue]));
       const todayLogs = await db
-        .select({ activityId: activityLogs.activityId, value: activityLogs.value })
+        .select({ activityId: activityLogs.activityId, value: activityLogs.value, status: activityLogs.status })
         .from(activityLogs)
         .where(
           and(
             eq(activityLogs.userId, userId),
             eq(activityLogs.date, date),
-            inArray(activityLogs.activityId, dailyHabits.map((h) => h.id)),
+            inArray(activityLogs.activityId, scheduledHabits.map((h) => h.id)),
           ),
         );
+      // Salteado hoy = neutral, sale del conteo igual que un día no
+      // programado (ver docs/2026-12-10-estados-actividad.md).
+      const skippedIds = new Set(todayLogs.filter((l) => l.status === "skipped").map((l) => l.activityId));
+      const dailyHabits = scheduledHabits.filter((h) => !skippedIds.has(h.id));
       const doneIds = new Set(
-        todayLogs.filter((l) => isCounterDone(l.value, targetById.get(l.activityId))).map((l) => l.activityId),
+        todayLogs
+          .filter((l) => l.status === "done" && isCounterDone(l.value, targetById.get(l.activityId)))
+          .map((l) => l.activityId),
       );
-      allPrincipalDone = doneIds.size === dailyHabits.length;
+      allPrincipalDone = dailyHabits.length > 0 && dailyHabits.every((h) => doneIds.has(h.id));
     }
   }
 
@@ -544,13 +552,17 @@ export async function adjustCounter(input: { activityId: string; date: string; d
   if (!activity) throw new Error("Hábito no encontrado");
 
   const [existing] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
 
   const current = existing?.value ?? 0;
   const value = Math.max(0, current + delta);
-  const wasDone = isCounterDone(current, activity.targetValue);
+  // Una fila missed/skipped nunca cuenta como "ya hecho", aunque su value
+  // ya hubiera llegado a la meta antes de marcarla — necesitamos que
+  // cruce explícitamente a done para que pase por applyHabitToggle y le
+  // corrija el status (ver docs/2026-12-10-estados-actividad.md).
+  const wasDone = existing?.status === "done" && isCounterDone(current, activity.targetValue);
   const nowDone = isCounterDone(value, activity.targetValue);
 
   if (nowDone === wasDone) {
