@@ -102,6 +102,127 @@ Checklist completo de producción (con el riesgo de n8n, que escribe
 directo en la misma base) en el hilo de la rama — pendiente de correr en
 producción hasta que esto se pruebe en el navegador.
 
+## Checklist de producción — comandos exactos
+
+Servidor real: repo en `~/servidor/iarcania`, Postgres en el contenedor
+`postgres_personal` (usuario `admin`, base `iarcania`), app como
+servicio **iarcania** (comandos abajo asumen systemd — `sudo systemctl
+{stop,start} iarcania` — cambialos por el equivalente real si en
+`~/servidor/family-os` se maneja distinto, ej. `docker compose stop
+iarcania`).
+
+### a0) Desactivar el workflow de n8n
+Manual, en la UI de n8n: desactivar **"MCP iarcania Familia Aguilar"**
+(los 30 tools, incluido `log_activity`, dejan de poder escribir en
+`activity_logs`/`plan_checks` mientras dura la ventana).
+
+### a) Detener la app
+```bash
+sudo systemctl stop iarcania
+```
+
+### b) Backup (dentro del contenedor, misma versión de pg_dump que el servidor)
+```bash
+mkdir -p ~/backups/iarcania
+docker exec postgres_personal pg_dump -U admin -d iarcania -F c \
+  > ~/backups/iarcania/pre_estados_prod_$(date +%Y%m%d_%H%M).dump
+
+# Verificación antes de seguir — copiar AL contenedor para que pg_restore
+# pueda leerlo (formato custom necesita un archivo seekable, no un pipe):
+docker cp ~/backups/iarcania/pre_estados_prod_FECHA.dump postgres_personal:/tmp/check.dump
+docker exec postgres_personal pg_restore --list /tmp/check.dump | head -30
+```
+Restaurar si algo sale mal:
+```bash
+docker cp ~/backups/iarcania/pre_estados_prod_FECHA.dump postgres_personal:/tmp/restore.dump
+docker exec postgres_personal pg_restore --clean --if-exists -U admin -d iarcania /tmp/restore.dump
+```
+
+### c) Traer la rama y migrar SOLO 0049 (0050 afuera a propósito)
+```bash
+cd ~/servidor/iarcania
+git fetch origin
+git checkout feat/estados-habitos
+git pull origin feat/estados-habitos
+
+# Sacar 0050 físicamente de la carpeta ANTES de migrar.
+mkdir -p /tmp/drizzle_hold
+mv drizzle/0050_activity_logs_unique_index.sql /tmp/drizzle_hold/
+mv drizzle/meta/0050_snapshot.json /tmp/drizzle_hold/
+python3 -c "
+import json
+j = json.load(open('drizzle/meta/_journal.json'))
+j['entries'] = [e for e in j['entries'] if e['tag'] != '0050_activity_logs_unique_index']
+json.dump(j, open('drizzle/meta/_journal.json', 'w'), indent=2)
+"
+
+npm run db:migrate
+```
+
+**Cómo se garantiza que 0050 no se aplica acá:** `drizzle-kit migrate` lee
+qué migraciones existen a partir de `drizzle/meta/_journal.json` — cada
+entrada ahí apunta a un archivo `.sql` que tiene que estar físicamente en
+`drizzle/`. Con el archivo movido a `/tmp` Y su entrada borrada del
+journal, 0050 no es que "se salte": **no existe** para la herramienta en
+ese momento, no hay ninguna condición que pueda hacer que se cuele. Esto
+no es teórico — lo probé en la copia local: con 0050 presente pero sin
+haber corrido el script de vicios, `db:migrate` intentó aplicar 0049 y
+0050 **en la misma transacción** y, al fallar 0050 por los duplicados,
+Postgres revirtió también 0049 (confirmé con `\d activity_logs` que la
+columna `status` desaparecía). Por eso la única garantía real es que el
+archivo no esté en el disco durante esta pasada, no un chequeo de
+código que pueda tener un borde sin cubrir.
+
+### d) Script de vicios
+```bash
+docker cp scripts/migrations/estados_actividad_vicios.sql postgres_personal:/tmp/estados_actividad_vicios.sql
+docker exec postgres_personal psql -U admin -d iarcania -v ON_ERROR_STOP=1 -f /tmp/estados_actividad_vicios.sql
+```
+
+### e) Verificación de duplicados — si devuelve filas, PARAR y mostrármelas
+```bash
+docker exec postgres_personal psql -U admin -d iarcania -c "
+  SELECT activity_id, date, count(*) FROM activity_logs
+  GROUP BY activity_id, date HAVING count(*) > 1;
+"
+```
+
+### f) Devolver 0050 a su lugar y segunda pasada de migrate
+```bash
+cd ~/servidor/iarcania
+mv /tmp/drizzle_hold/0050_activity_logs_unique_index.sql drizzle/
+mv /tmp/drizzle_hold/0050_snapshot.json drizzle/meta/
+git checkout -- drizzle/meta/_journal.json   # restaura el journal completo tal cual está commiteado, sin re-escribirlo a mano
+
+npm run db:migrate
+```
+`git status` en `drizzle/` debería quedar limpio después de esto — si no,
+algo no volvió a su lugar, no seguir a f2) sin revisar.
+
+### f2) n8n: upsert en log_activity y reactivar
+Editar manualmente el nodo SQL de `log_activity` para que sea un upsert,
+por ejemplo:
+```sql
+INSERT INTO activity_logs (user_id, activity_id, date, value, status)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (activity_id, date) DO UPDATE
+SET value = EXCLUDED.value, status = EXCLUDED.status;
+```
+Reactivar **"MCP iarcania Familia Aguilar"**. Prueba: registrar el mismo
+hábito dos veces el mismo día por WhatsApp → debe actualizar la fila, no
+tirar error de constraint.
+
+### g) Desplegar y levantar
+```bash
+cd ~/servidor/iarcania
+npm install   # esta rama no agrega dependencias, pero por si acaso
+npm run build
+sudo systemctl start iarcania
+systemctl status iarcania
+```
+Abrir el dashboard y confirmar que carga antes de dar por cerrada la
+ventana.
+
 ## Casos verificados
 
 **Automatizados** (`node --import tsx --test`, 39 tests en todo el repo,
