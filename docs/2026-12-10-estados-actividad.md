@@ -156,23 +156,29 @@ propio streak/❄️/🛡️, completamente independientes entre sí.
 ## Migración de esquema
 
 `drizzle/0049_estados_actividad.sql` (columna/constraint/tabla) +
-`drizzle/0051_vicio_eventos.sql` (tabla de detalle de recaídas, no
+`drizzle/0050_vicio_eventos.sql` (tabla de detalle de recaídas, no
 depende del dedupe — viaja CON 0049 en la primera pasada) +
 `scripts/migrations/estados_actividad_vicios.sql` (conversión de
-vicios, corre DESPUÉS de 0049+0051 y ANTES de 0050) +
-`drizzle/0050_activity_logs_unique_index.sql` (índice único, separado a
+vicios, corre DESPUÉS de 0049+0050 y ANTES de 0051) +
+`drizzle/0051_activity_logs_unique_index.sql` (índice único, separado a
 propósito — ver comentario en el archivo).
 
-**Validado tres veces de punta a punta** contra copias del backup de
-producción (`pre_estados_20261210_1042.dump`, Postgres 16, vía Docker):
-dos con el flujo oficial en dos pasadas de `npm run db:migrate` (0050
-afuera de `drizzle/` → migrate → script de conversión → verificación →
-0050 de vuelta → migrate otra vez) — la primera con 0049/0050 solos, la
-segunda (sobre una copia FRESCA, no la ya convertida) agregando 0051 a
-la primera pasada para probar el script de vicio_eventos. Checklist
-completo de producción (con el riesgo de n8n, que escribe directo en la
-misma base) más abajo — pendiente de correr en producción hasta que
-esto se pruebe en el navegador.
+**Numeración corregida el 11 dic** (ver "Bugs encontrados" más abajo):
+`vicio_eventos` es 0050 y el índice único es 0051 — al revés de como
+quedaron la primera vez que se generaron. El contenido de cada archivo
+no cambió, solo el nombre/tag/`when` en el journal.
+
+**Validado de punta a punta contra una copia FRESCA restaurada de
+`~/backups/iarcania/prod_20261210_pre_estados.dump`** (Postgres 16, vía
+Docker, siguiendo LITERALMENTE los comandos del checklist de abajo:
+mismo `mv`, mismo `python3 -c`, mismo `npm run db:migrate`). Salidas
+completas en la sección "Bugs encontrados" — resumen: pasada 1 aplica
+0049+0050 (columna `status` + `vicio_eventos`, sin el índice todavía),
+el script de vicios corre sin error (9 clicks → 4 eventos, 0 duplicados
+después), pasada 2 aplica solo 0051 (el índice único aparece, y
+`drizzle.__drizzle_migrations` queda con los `created_at` en orden
+estrictamente creciente). Checklist completo de producción (con el
+riesgo de n8n, que escribe directo en la misma base) más abajo.
 
 ### `vicio_eventos` — detalle opcional de una recaída
 
@@ -308,7 +314,7 @@ git pull origin feat/estados-habitos
   no esperás, **PARAR y mostrármelos** antes de descartar nada
   (`git checkout --` es destructivo).
 
-### d) Primera pasada de migraciones (0049 + 0051 — 0050 afuera a propósito)
+### d) Primera pasada de migraciones (0049 + 0050 — 0051 afuera a propósito)
 
 `npm run db:migrate` corre en el HOST (no dentro de un contenedor), pero
 el `DATABASE_URL` canónico del `.env` de producción apunta a
@@ -329,15 +335,15 @@ diferencias contra `main`, confirmado con `git diff main...feat/estados-habitos
 --stat -- package.json package-lock.json`, sale vacío). El `node_modules`
 que ya está en el servidor sirve tal cual.
 
-El resto de la primera pasada (sacar 0050 de la carpeta antes de migrar):
+El resto de la primera pasada (sacar 0051 de la carpeta antes de migrar):
 ```bash
 mkdir -p /tmp/drizzle_hold
-mv drizzle/0050_activity_logs_unique_index.sql /tmp/drizzle_hold/
-mv drizzle/meta/0050_snapshot.json /tmp/drizzle_hold/
+mv drizzle/0051_activity_logs_unique_index.sql /tmp/drizzle_hold/
+mv drizzle/meta/0051_snapshot.json /tmp/drizzle_hold/
 python3 -c "
 import json
 j = json.load(open('drizzle/meta/_journal.json'))
-j['entries'] = [e for e in j['entries'] if e['tag'] != '0050_activity_logs_unique_index']
+j['entries'] = [e for e in j['entries'] if e['tag'] != '0051_activity_logs_unique_index']
 json.dump(j, open('drizzle/meta/_journal.json', 'w'), indent=2)
 "
 
@@ -346,54 +352,45 @@ DATABASE_URL="$(grep -m1 '^DATABASE_URL=' .env | cut -d'=' -f2- | sed 's/@postgr
 - **Salida esperada:** dos `NOTICE` inofensivos ("schema drizzle already
   exists" / "relation __drizzle_migrations already exists") y al final
   `[✓] migrations applied successfully!`.
-- **Cómo se garantiza que 0050 NO se aplica acá — por qué mover el
-  `.sql` solo no alcanza:** `drizzle-kit migrate` NO escanea la carpeta
+- **Cómo se garantiza que 0051 NO se aplica acá — por qué mover el
+  `.sql` solo no alcanza, y por qué el ORDEN de los números importa
+  (los dos bugs que encontraste, ver "Bugs encontrados" más abajo para
+  el detalle completo):** `drizzle-kit migrate` NO escanea la carpeta
   `drizzle/` buscando archivos `.sql` — lee exclusivamente el array
   `entries` de `drizzle/meta/_journal.json` (código real en
-  `node_modules/drizzle-orm/migrator.js::readMigrationFiles`, confirmado
-  leyéndolo esta sesión): por cada entrada del journal, abre el archivo
-  `{tag}.sql` que esa entrada nombra. Dos consecuencias de ese diseño:
+  `node_modules/drizzle-orm/migrator.js::readMigrationFiles`): por cada
+  entrada del journal, abre el archivo `{tag}.sql` que esa entrada
+  nombra. Y en `node_modules/drizzle-orm/pg-core/dialect.js::migrate`,
+  la aplicación de cada migración depende de comparar su `folderMillis`
+  (el `when` del journal) contra el `created_at` MÁXIMO ya registrado
+  en `drizzle.__drizzle_migrations` — **no compara por hash**. Tres
+  consecuencias:
   1. Si el `.sql` está movido pero su entrada SIGUE en el journal,
-     `readMigrationFiles` intenta abrir `drizzle/0050_....sql`, no lo
-     encuentra y **tira `Error: No file ... found`** — no se "salta
-     en silencio", pero sí para toda la corrida con un error confuso
-     si no se sabe por qué.
+     `readMigrationFiles` intenta abrir el archivo, no lo encuentra y
+     **tira `Error: No file ... found`** — no se "salta en silencio".
   2. Si la entrada del journal se borra (lo que hace el script de
-     Python), el archivo `.sql` deja de existir *para la herramienta*
-     aunque siga físicamente en disco — `readMigrationFiles` ni se
-     entera de que hay un `0050_...sql` ahí, porque nunca itera el
-     filesystem, solo el array del journal.
+     Python), el archivo deja de existir *para la herramienta* aunque
+     siga en disco — nunca itera el filesystem, solo el array.
+  3. **La que de verdad importa:** como la comparación es por `when`,
+     no por hash, los números/orden del journal tienen que coincidir
+     con el orden real en que se quieren aplicar las cosas. Con
+     `vicio_eventos` numerado DESPUÉS del índice único (como quedó la
+     primera vez, antes de esta corrección), una pasada 1 que aplicara
+     0049+vicio_eventos dejaría el `created_at` máximo en el `when` de
+     vicio_eventos (el más alto) — la pasada 2, al pedir aplicar el
+     índice único (`when` MENOR), nunca pasaría la comparación
+     `lastDbMigration.created_at < migration.folderMillis` y
+     `db:migrate` diría `success` **sin crear el índice, en silencio**.
+     Por eso ahora `vicio_eventos` es 0050 y el índice único 0051, con
+     `when` estrictamente creciente en ese orden — la pasada 2 solo
+     puede ser la de mayor `when` de las tres.
 
-  Por eso el paso hace LAS DOS cosas, no una: mover el `.sql` (y su
-  `meta/0050_snapshot.json`, que tampoco se usa en migrate pero se
-  mueve junto para no dejar el árbol a medias) Y filtrar la entrada
-  `{'tag': '0050_activity_logs_unique_index', ...}` del array
-  `j['entries']` antes de reescribir el journal. El `python3 -c` hace
-  exactamente eso: carga el JSON, se queda con todas las entradas
-  **menos** la de 0050 (`if e['tag'] != '0050_...'`), y lo reescribe.
-  Con la entrada ausente, 0049 y 0051 (las dos entradas que SÍ quedan)
-  son las únicas que `db:migrate` conoce en esta pasada — 0050 no es
-  que "se salte", **no existe** para la herramienta en ese momento.
-
-  La parte del punto 2 (archivo+journal movidos juntos) la corrí de
-  verdad en la copia local: con ambos afuera, `db:migrate` aplicó
-  0049+0051 sin tocar 0050, tal cual se espera. La parte del punto 1
-  (mover solo el `.sql` sin editar el journal) no la probé a propósito
-  — no tenía sentido dejar el deploy a mitad de camino solo para
-  confirmar un mensaje de error; sale directo de leer el código fuente
-  de `readMigrationFiles` (cita arriba), que hace `fs.readFileSync` del
-  archivo que el journal nombra sin chequear antes si existe.
-
-  Lo que sí probé de punta a punta, con datos reales, fue el escenario
-  que de verdad importa: con el `.sql` de 0050 presente Y su entrada
-  todavía en el journal (nada movido, el error real que motivó separar
-  esto en dos pasadas) pero sin haber corrido el script de vicios
-  todavía, `db:migrate` intentó aplicar 0049+0051+0050 **en la misma
-  transacción** y, al fallar 0050 por los duplicados, Postgres revirtió
-  también 0049 (confirmé con `\d activity_logs` que la columna `status`
-  desaparecía).
+  El `python3 -c` filtra la entrada `{'tag':
+  '0051_activity_logs_unique_index', ...}` del array `j['entries']`
+  antes de reescribir el journal — con la entrada ausente, 0049 y 0050
+  (vicio_eventos) son las únicas que `db:migrate` conoce en esta pasada.
 - **Si falla:** leer el error completo antes de reintentar — si dice
-  algo sobre `0050`/`activity_logs_activity_date_unique`, significa que
+  algo sobre `0051`/`activity_logs_activity_date_unique`, significa que
   el `mv` no sacó el archivo de verdad (revisar con `ls drizzle/`); si
   es otro error, **PARAR**, no reintentar a ciegas — confirmar que
   `DATABASE_URL` apunta a producción, no a una copia de prueba.
@@ -427,10 +424,10 @@ docker exec postgres_personal psql -U admin -d iarcania -c "
   Copiar el resultado completo y mostrármelo antes de tocar nada más —
   significa que el script de e) no dejó todo deduplicado como debería.
 
-### g) Segunda pasada — restaurar 0050 y migrar el índice único
+### g) Segunda pasada — restaurar 0051 y migrar el índice único
 ```bash
-mv /tmp/drizzle_hold/0050_activity_logs_unique_index.sql drizzle/
-mv /tmp/drizzle_hold/0050_snapshot.json drizzle/meta/
+mv /tmp/drizzle_hold/0051_activity_logs_unique_index.sql drizzle/
+mv /tmp/drizzle_hold/0051_snapshot.json drizzle/meta/
 git checkout -- drizzle/meta/_journal.json   # restaura el journal completo tal cual está commiteado, sin reescribirlo a mano
 
 DATABASE_URL="$(grep -m1 '^DATABASE_URL=' .env | cut -d'=' -f2- | sed 's/@postgres:/@127.0.0.1:/')" npm run db:migrate
@@ -602,6 +599,118 @@ revertido y la app vieja corriendo.
   guarda en `globalThis` para reusarse entre recargas, más un tope
   explícito (`max: 10`). Tampoco es de esta rama — afecta a cualquier
   sesión larga.
+- **(11 dic, encontrados en la ventana de producción abortada —
+  SÍ introducidos por esta rama) Dos bugs en la numeración de
+  migraciones 0050/0051:**
+  1. `drizzle/0051_vicio_eventos.sql` existía pero su entrada nunca
+     llegó a `drizzle/meta/_journal.json` — el commit que agregó la
+     tabla (`643305a`) incluyó el `.sql` y el `_snapshot.json` pero no
+     el journal, porque hice `git add` con una lista explícita de
+     archivos y me olvidé de ese. `drizzle-kit migrate` nunca lo habría
+     aplicado (lee solo las entradas del journal, nunca escanea la
+     carpeta).
+  2. El diseño de dos pasadas (0050/0051 en el orden viejo) no
+     funcionaba con cómo migra Drizzle de verdad:
+     `node_modules/drizzle-orm/pg-core/dialect.js::migrate` no compara
+     por hash — aplica una migración solo si su `folderMillis` (el
+     `when` del journal) es MAYOR que el `created_at` máximo ya
+     guardado en `drizzle.__drizzle_migrations`. Con `vicio_eventos`
+     numerado 0051 (después del índice único, que era 0050) en la
+     pasada 1, el `created_at` quedaba en el `when` de 0051 — la
+     pasada 2, al pedir 0050 (`when` MENOR), nunca pasaba esa
+     comparación: `db:migrate` iba a decir `success` sin crear el
+     índice, **en silencio**, sin ningún error que avisara.
+
+  **Cómo pasó esto:** generé `0051_vicio_eventos.sql` con
+  `drizzle-kit generate` (que sí escribe el journal en disco) pero
+  nunca volví a correr el flujo completo de dos pasadas después de
+  agregarlo — las pruebas de dos pasadas que documenté antes eran de
+  cuando solo existían 0049/0050, antes de que `vicio_eventos` entrara
+  en escena. Asumí que seguían siendo válidas sin volver a correrlas
+  con el archivo nuevo en el medio. Eso fue el error — exactamente el
+  tipo de cosa que la ventana de producción (con el paso de
+  verificación en f) está diseñada para atrapar, y lo atrapó, pero
+  tendría que haberlo atrapado yo antes, en una copia local, no en la
+  ventana real.
+
+  **Arreglo:** `vicio_eventos` pasa a ser 0050 y el índice único 0051,
+  con `when` estrictamente creciente en ese orden (0049 < 0050 < 0051)
+  — mismo contenido SQL en cada archivo, solo cambia el número/tag y
+  la cadena de snapshots (`id`/`prevId`). Documentado con detalle en el
+  paso d) del checklist.
+
+  **Prueba de punta a punta, repetida sobre una copia NUEVA** restaurada
+  de `~/backups/iarcania/prod_20261210_pre_estados.dump`, siguiendo
+  literalmente los comandos de d)/e)/f)/g) (mismo `mv`, mismo
+  `python3 -c`, mismo `npm run db:migrate`):
+
+  ```
+  === SELECT id, hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 4; ===
+   id |                               hash                               |  created_at
+  ----+------------------------------------------------------------------+---------------
+   53 | dc488274611af7eaf94f3ed488d09c723fa31a93ae7a8bb7300bbab016ff32e8 | 1796917811604
+   52 | e0af86c897df145ed34fd081de14aba98148e3fa622ddd38719f25701efaa151 | 1796917811603
+   51 | 4050dc84bfad74d567475beb78a7f82bfe7781ca62250b8a6e90f02989e807db | 1796917811602
+   50 | c0167f56b58be4746397656f30e907cfeadf83aa36ca1d98923878585ef1a9a0 | 1796663911596
+  (4 rows)
+  ```
+  `created_at` queda estrictamente creciente: 51→0049 (`...602`),
+  52→0050 vicio_eventos (`...603`), 53→0051 índice único (`...604`),
+  aplicado recién en la pasada 2 — confirma que la pasada 1 nunca tocó
+  el índice y la pasada 2 lo aplicó solo a él.
+
+  ```
+  === \d activity_logs ===
+                             Table "public.activity_logs"
+     Column    |           Type           | Collation | Nullable |      Default
+  -------------+--------------------------+-----------+----------+-------------------
+   id          | uuid                     |           | not null | gen_random_uuid()
+   user_id     | uuid                     |           | not null |
+   activity_id | uuid                     |           | not null |
+   date        | date                     |           | not null |
+   value       | numeric(10,2)            |           | not null | 1
+   notes       | text                     |           |          |
+   created_at  | timestamp with time zone |           | not null | now()
+   status      | text                     |           | not null | 'done'::text
+  Indexes:
+      "activity_logs_pkey" PRIMARY KEY, btree (id)
+      "activity_logs_activity_date_idx" btree (activity_id, date)
+      "activity_logs_activity_date_unique" UNIQUE, btree (activity_id, date)
+      "activity_logs_user_date_idx" btree (user_id, date)
+  Check constraints:
+      "activity_logs_status_chk" CHECK (status = ANY (ARRAY['done'::text, 'missed'::text, 'skipped'::text]))
+  Foreign-key constraints:
+      "activity_logs_activity_id_activities_id_fk" FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      "activity_logs_user_id_user_id_fk" FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
+  ```
+  `activity_logs_activity_date_unique` presente — el índice SÍ se creó.
+
+  ```
+  === \d vicio_eventos ===
+                             Table "public.vicio_eventos"
+     Column    |           Type           | Collation | Nullable |      Default
+  -------------+--------------------------+-----------+----------+-------------------
+   id          | uuid                     |           | not null | gen_random_uuid()
+   user_id     | uuid                     |           | not null |
+   activity_id | uuid                     |           | not null |
+   occurred_at | timestamp with time zone |           | not null |
+   emociones   | text[]                   |           |          |
+   detonante   | text                     |           |          |
+   nota        | text                     |           |          |
+   created_at  | timestamp with time zone |           | not null | now()
+  Indexes:
+      "vicio_eventos_pkey" PRIMARY KEY, btree (id)
+      "vicio_eventos_activity_occurred_idx" btree (activity_id, occurred_at)
+      "vicio_eventos_user_idx" btree (user_id)
+  Foreign-key constraints:
+      "vicio_eventos_activity_id_activities_id_fk" FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      "vicio_eventos_user_id_user_id_fk" FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
+  ```
+
+  Entre la pasada 1 y la 2 corrió también el script de vicios, con los
+  mismos números de siempre (`BEGIN`, `SELECT 9`, `INSERT 0 9`,
+  `INSERT 0 4`, `DELETE 9`, `DROP TABLE` ×2, `COMMIT`) y la verificación
+  de duplicados dio `(0 rows)`.
 
 ## Pendiente — más adelante, no ahora
 

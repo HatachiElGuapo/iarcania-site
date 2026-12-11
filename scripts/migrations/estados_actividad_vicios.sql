@@ -1,6 +1,6 @@
 -- Conversión de "vicios" (frequency='recurrente') tras agregar
--- activity_logs.status Y la tabla vicio_eventos (migraciones 0049/0051)
--- y ANTES del índice único de activity_logs (migración 0050) — correr
+-- activity_logs.status Y la tabla vicio_eventos (migraciones 0049/0050)
+-- y ANTES del índice único de activity_logs (migración 0051) — correr
 -- exactamente en este punto, nunca antes ni después. Ver
 -- docs/2026-12-10-estados-actividad.md.
 --
