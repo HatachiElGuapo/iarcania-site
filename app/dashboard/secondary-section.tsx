@@ -161,7 +161,7 @@ function SecondaryRow({
               </SafeActionButton>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
               <span
-                className={`min-w-0 flex-1 truncate text-[12px] ${
+                className={`min-w-0 flex-1 break-words text-[12px] ${
                   node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"
                 }`}
               >
@@ -200,7 +200,7 @@ function SecondaryRow({
               </span>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
               <span
-                className={`min-w-0 truncate text-[12px] ${
+                className={`min-w-0 flex-1 break-words text-[12px] ${
                   node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"
                 }`}
               >
@@ -249,7 +249,7 @@ export function SecondaryGroupEntry({
       <div className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[10px] text-ink-dim">
           <span className="tabular-nums">{entry.dueTime}</span>
-          <span className="truncate">· {entry.blockText}</span>
+          <span className="min-w-0 flex-1 break-words">· {entry.blockText}</span>
         </div>
         <DeferButton date={date} blockId={entry.blockId} text={entry.blockText} startTime={entry.blockStartTime} />
       </div>

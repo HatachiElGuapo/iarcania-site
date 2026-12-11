@@ -305,7 +305,7 @@ function HabitRow({
                 ✓
               </SafeActionButton>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
-              <span className={`min-w-0 flex-1 truncate text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
+              <span className={`min-w-0 flex-1 break-words text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
                 {node.name}
                 {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
               </span>
@@ -340,7 +340,7 @@ function HabitRow({
             {node.horaSugerida && (
               <span className="shrink-0 text-[10px] tabular-nums text-ink-dim">{node.horaSugerida}</span>
             )}
-            <span className={`min-w-0 truncate text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
+            <span className={`min-w-0 flex-1 break-words text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
               {node.name}
               {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
             </span>

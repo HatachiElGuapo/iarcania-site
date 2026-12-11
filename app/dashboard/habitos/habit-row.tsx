@@ -205,7 +205,7 @@ export function MobileHabitRow({
       >
         {done ? "✓" : ""}
       </button>
-      <span className={cx("min-w-0 flex-1 truncate text-[15px]", done || liveStatus === "missed" ? "text-ink-dim line-through" : "text-ink")}>
+      <span className={cx("min-w-0 flex-1 line-clamp-2 break-words text-[15px]", done || liveStatus === "missed" ? "text-ink-dim line-through" : "text-ink")}>
         {h.name}
       </span>
       {h.horaSugerida && <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{h.horaSugerida}</span>}

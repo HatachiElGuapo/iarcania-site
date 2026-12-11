@@ -112,7 +112,7 @@ export function MobileDayRow({
       )}
       <div className="min-w-0 flex-1">
         <div
-          className={`truncate text-[15px] leading-tight ${
+          className={`line-clamp-2 break-words text-[15px] leading-tight ${
             done || status === "missed" ? "text-ink-dim line-through" : status === "skipped" ? "text-ink-dim" : "text-ink"
           }`}
         >

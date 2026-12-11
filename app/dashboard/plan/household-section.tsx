@@ -16,7 +16,11 @@ function toMinutes(hhmm: string): number {
 // grilla con una columna por persona), que ya no tiene ruta propia; Tu día
 // (page.tsx) es por diseño de UNA sola persona (la logueada), así que esto
 // se agrega como una sección aparte, colapsable, para no perder la
-// capacidad de ver/marcar el plan de la casa completo desde el dashboard.
+// capacidad de ver/marcar el plan de cada persona desde el dashboard. El
+// encabezado muestra el/los nombre(s) reales (ej. "Diana") en vez de
+// "Plan de la casa" — son los hábitos personales de esa persona, no algo
+// compartido. `person.color` (plan_people.color) se usa como acento: un
+// punto junto al nombre y el borde izquierdo de cada una de sus tarjetas.
 export function HouseholdPlanSection({
   people,
   blocksByPerson,
@@ -24,7 +28,7 @@ export function HouseholdPlanSection({
   date,
   disabled,
 }: {
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; color: string }[];
   blocksByPerson: Record<string, ResolvedBlock[]>;
   checkByBlockId: Map<string, { status: string; note: string | null }>;
   date: string;
@@ -36,7 +40,7 @@ export function HouseholdPlanSection({
     <details className="overflow-hidden rounded-ui-lg border border-line bg-surface">
       <summary className="flex cursor-pointer items-center gap-2.5 px-3.5 py-2.5">
         <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-          Plan de la casa
+          {people.map((p) => p.name).join(", ")}
         </span>
       </summary>
       <div className="grid gap-3 p-3.5 md:grid-cols-2">
@@ -44,7 +48,10 @@ export function HouseholdPlanSection({
           const blocks = [...(blocksByPerson[person.id] ?? [])].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
           return (
             <div key={person.id} className="flex flex-col gap-1.5">
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-muted">{person.name}</div>
+              <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: person.color }} />
+                {person.name}
+              </div>
               {blocks.length === 0 ? (
                 <EmptyState icon="🗺️">Nada agendado este día.</EmptyState>
               ) : (
@@ -55,7 +62,11 @@ export function HouseholdPlanSection({
                     const isDone = check?.status === "done";
                     const isMissed = check?.status === "missed";
                     return (
-                      <div key={b.blockId} className={`rounded-ui border px-2.5 py-2 ${planCardWrapperClass(isDone)}`}>
+                      <div
+                        key={b.blockId}
+                        className={`rounded-ui border border-l-[3px] px-2.5 py-2 ${planCardWrapperClass(isDone)}`}
+                        style={{ borderLeftColor: person.color }}
+                      >
                         <div className="flex items-start gap-2">
                           <BlockIcon kind={b.kind} className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-dim" />
                           <div className="min-w-0 flex-1">

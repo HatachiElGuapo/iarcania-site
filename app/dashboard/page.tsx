@@ -371,7 +371,7 @@ export default async function RutinasPage({
   // household-section.tsx). householdPeople vacío = usuario solo en el
   // plan, la sección no se muestra.
   let planPeopleAll: { id: string; name: string }[] = [];
-  let householdPeople: { id: string; name: string }[] = [];
+  let householdPeople: { id: string; name: string; color: string }[] = [];
   let householdBlocksByPerson: Record<string, ResolvedBlock[]> = {};
   let householdCheckByBlockId = new Map<string, { status: string; note: string | null }>();
   let planDayEvents: ResolvedEvent[] = [];
@@ -921,7 +921,7 @@ type MobileHoyProps = {
   orphanBlocks: OrphanPlanBlock[];
   planDayEvents: ResolvedEvent[];
   planPeopleAll: { id: string; name: string }[];
-  householdPeople: { id: string; name: string }[];
+  householdPeople: { id: string; name: string; color: string }[];
   householdBlocksByPerson: Record<string, ResolvedBlock[]>;
   householdCheckByBlockId: Map<string, { status: string; note: string | null }>;
 };
@@ -1043,7 +1043,7 @@ function MobileHoy({
                 <ListCard key={`${b.date}-${b.blockId}`} tone="surface-2">
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
                   <span className="shrink-0 text-[15px]">{kind.icon}</span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{b.text}</span>
+                  <span className="min-w-0 flex-1 line-clamp-2 break-words text-[14px] text-ink">{b.text}</span>
                   <PlanCheckButton
                     date={b.date}
                     blockId={b.blockId}
