@@ -5,6 +5,7 @@ import { marcoDocuments } from "@/lib/db/schema/marco";
 import { SectionHeader } from "@/components/ui/section-header";
 import { ListCard } from "@/components/ui/list-card";
 import { NAV_GROUPS } from "@/components/app/nav-groups";
+import { LogoutButton } from "@/components/app/logout-button";
 
 // Móvil · pantalla 04 del diseño ("Más"): todo lo que no entra en el tab
 // bar. Reusa NAV_GROUPS (misma fuente que el sidebar de escritorio, sin
@@ -80,6 +81,17 @@ export default async function MasPage() {
               {mision?.content ?? "Misión, principios y reglas. Lo que decides una vez para no volver a decidirlo cada día."}
             </p>
           </a>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">Cuenta</div>
+          <ListCard>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[15px] font-medium text-ink">{session!.user?.name ?? "Usuario"}</div>
+              <div className="truncate text-[11px] text-ink-dim">{session!.user?.email}</div>
+            </div>
+            <LogoutButton />
+          </ListCard>
         </div>
       </div>
     </div>
