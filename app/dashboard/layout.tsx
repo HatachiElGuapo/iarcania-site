@@ -4,6 +4,7 @@ import Image from "next/image";
 import { auth } from "@/lib/auth";
 import { Wordmark } from "@/components/brand/logo";
 import { NavLinks } from "@/components/app/nav-links";
+import { getHouseholdPeople } from "@/lib/plan/household";
 import { LogoutButton } from "@/components/app/logout-button";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { ToastProvider } from "@/components/ui/toast";
@@ -26,6 +27,7 @@ export default async function DashboardLayout({
 }) {
   const session = await auth();
   if (!session) redirect("/login");
+  const householdPeople = await getHouseholdPeople(session.user!.id);
 
   return (
     <ToastProvider>
@@ -54,7 +56,7 @@ export default async function DashboardLayout({
           </div>
         </Link>
         <div className="flex-1 overflow-y-auto">
-          <NavLinks />
+          <NavLinks people={householdPeople} />
         </div>
         <div className="border-t border-line px-5 py-4">
           <div className="mb-0.5 truncate text-xs font-medium text-ink-muted">

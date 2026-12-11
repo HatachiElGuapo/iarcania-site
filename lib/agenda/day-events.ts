@@ -119,6 +119,119 @@ export type DayEventsResult = {
   occupancy: { key: string; label: string; color: string; minutes: number }[];
 };
 
+// Bloques de Plan resueltos para UNA persona del plan (`personId`) en
+// `date`, con sus árboles de sub-hábitos y extras — extraído de
+// buildDayEvents para reusarlo también desde /dashboard/persona/[id]
+// (ver app/dashboard/persona/[id]/page.tsx), que pinta el día de OTRA
+// persona del plan (ej. Diana) con la misma lógica que "Tu día". Las
+// actividades/tareas enlazadas (loadHabitTreesByBlock, getPlanExtrasByBlock)
+// se filtran por `viewerUserId` a propósito: Diana no tiene cuenta propia,
+// sus hábitos y tareas viven bajo el user_id de quien administra el plan.
+export async function buildPlanBlockEvents(
+  planCtx: Awaited<ReturnType<typeof loadPlanContextById>>,
+  personId: string,
+  date: string,
+  viewerUserId: string,
+): Promise<{ events: AgendaEvent[]; linkedActivityIds: Set<string> }> {
+  const yesterday = addDaysISO(date, -1);
+  // `today` real (no la `date` que se esté viendo) separa pasado de
+  // proyección — ver comentario en resolve.ts. Si `date` es futura (se
+  // navegó adelante en Agenda), sus items se ven proyectados
+  // (cursor+1, +2…); si `date` es pasada, todo queda congelado en la
+  // posición real (nada que proyectar hacia atrás).
+  const resolvedRange = resolvePlan(toPlanData(planCtx), yesterday, date, todayISO());
+  const todayResolved = resolvedRange.find((d) => d.date === date) ?? null;
+  const before = resolvedRange.find((d) => d.date === yesterday) ?? null;
+  const todaysBlocks = todayResolved?.blocksByPerson[personId] ?? [];
+  // Bloque abierto (sin end_time) O que cruza medianoche con end_time
+  // explícito menor al start_time (ej. Dormir 21:00–04:40) — ambos se
+  // "cargan" en la vista de hoy.
+  const carryBlocks = (before?.blocksByPerson[personId] ?? []).filter((b) => !b.endTime || b.endTime < b.startTime);
+
+  // Árbol de hábitos por bloque (hasta 3 niveles) — uno resuelto para HOY
+  // y otro para AYER (los bloques "carry" que cruzan medianoche necesitan
+  // el estado de done de ayer, no el de hoy).
+  const [habitTreesToday, habitTreesYesterday, extrasToday, extrasYesterday] = await Promise.all([
+    loadHabitTreesByBlock(planCtx.plan.id, viewerUserId, date),
+    loadHabitTreesByBlock(planCtx.plan.id, viewerUserId, yesterday),
+    getPlanExtrasByBlock(viewerUserId, date),
+    getPlanExtrasByBlock(viewerUserId, yesterday),
+  ]);
+  const linkedActivityIds = new Set(
+    [...habitTreesToday.values()].flatMap((nodes) => nodes.map((n) => n.activityId)),
+  );
+
+  const planChecksRows = await db
+    .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status })
+    .from(planChecks)
+    .where(and(eq(planChecks.planId, planCtx.plan.id), inArray(planChecks.date, [date, yesterday])));
+  const planCheckByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.status]));
+
+  const firstBlockStart = todaysBlocks.length ? Math.min(...todaysBlocks.map((b) => toMinutes(b.startTime))) : DAY_END;
+
+  const carryEvents: AgendaEvent[] = carryBlocks.map((b) => {
+    const info = kindInfo(b.kind);
+    // Abierto (sin end_time): se extiende hasta el primer bloque de hoy
+    // (o 24:00 si no hay ninguno). Con end_time explícito que cruza
+    // medianoche: termina a esa hora exacta, no en firstBlockStart.
+    const endMinutes = b.endTime ? toMinutes(b.endTime) : firstBlockStart;
+    return {
+      key: `plan-carry-${b.blockId}`,
+      kind: "plan",
+      refId: b.blockId,
+      itemType: "plan",
+      itemId: null,
+      start: 0,
+      duration: Math.max(1, endMinutes),
+      title: b.text,
+      accent: info.color,
+      icon: info.icon,
+      badge: info.label,
+      done: planCheckByKey.get(`${yesterday}:${b.blockId}`) === "done",
+      status: (planCheckByKey.get(`${yesterday}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
+      autoTime: false,
+      editHref: `/dashboard?date=${yesterday}`,
+      // Solo principales — los secundarios (is_optional) salen de acá y
+      // se muestran aparte en el panel "Secundarios" del dashboard.
+      habitChecks: splitPrincipalSecondary(habitTreesYesterday.get(b.blockId) ?? []).principal,
+      extras: extrasYesterday.get(b.blockId) ?? [],
+      planKind: b.kind,
+      flexible: b.flexible,
+    };
+  });
+
+  const todayEvents: AgendaEvent[] = todaysBlocks.map((b) => {
+    const info = kindInfo(b.kind);
+    const start = toMinutes(b.startTime);
+    const endMinutes = b.endTime ? toMinutes(b.endTime) : DAY_END;
+    return {
+      key: `plan-${b.blockId}`,
+      kind: "plan",
+      refId: b.blockId,
+      itemType: "plan",
+      itemId: null,
+      start,
+      duration: Math.max(1, endMinutes - start),
+      title: b.text,
+      accent: info.color,
+      icon: info.icon,
+      badge: info.label,
+      done: planCheckByKey.get(`${date}:${b.blockId}`) === "done",
+      status: (planCheckByKey.get(`${date}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
+      autoTime: false,
+      editHref: `/dashboard?date=${date}`,
+      habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
+      extras: extrasToday.get(b.blockId) ?? [],
+      planKind: b.kind,
+      endLabel: b.endTime ? undefined : "24:00",
+      projected: b.isProjected,
+      flexible: b.flexible,
+    };
+  });
+
+  return { events: [...carryEvents, ...todayEvents], linkedActivityIds };
+}
+
 export async function buildDayEvents(userId: string, date: string): Promise<DayEventsResult> {
   const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows] = await Promise.all([
     db
@@ -223,104 +336,9 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   let linkedActivityIds = new Set<string>();
   if (planPerson) {
     const planCtx = await loadPlanContextById(planPerson.planId);
-    // `today` real (no la `date` que se esté viendo) separa pasado de
-    // proyección — ver comentario en resolve.ts. Si `date` es futura (se
-    // navegó adelante en Agenda), sus items se ven proyectados
-    // (cursor+1, +2…); si `date` es pasada, todo queda congelado en la
-    // posición real (nada que proyectar hacia atrás).
-    const resolvedRange = resolvePlan(toPlanData(planCtx), yesterday, date, todayISO());
-    const todayResolved = resolvedRange.find((d) => d.date === date) ?? null;
-    const before = resolvedRange.find((d) => d.date === yesterday) ?? null;
-    const todaysBlocks = todayResolved?.blocksByPerson[planPerson.personId] ?? [];
-    // Bloque abierto (sin end_time) O que cruza medianoche con end_time
-    // explícito menor al start_time (ej. Dormir 21:00–04:40) — ambos se
-    // "cargan" en la vista de hoy.
-    const carryBlocks = (before?.blocksByPerson[planPerson.personId] ?? []).filter(
-      (b) => !b.endTime || b.endTime < b.startTime,
-    );
-
-    // Árbol de hábitos por bloque (hasta 3 niveles) — uno resuelto para HOY
-    // y otro para AYER (los bloques "carry" que cruzan medianoche necesitan
-    // el estado de done de ayer, no el de hoy).
-    const [habitTreesToday, habitTreesYesterday, extrasToday, extrasYesterday] = await Promise.all([
-      loadHabitTreesByBlock(planPerson.planId, userId, date),
-      loadHabitTreesByBlock(planPerson.planId, userId, yesterday),
-      getPlanExtrasByBlock(userId, date),
-      getPlanExtrasByBlock(userId, yesterday),
-    ]);
-    linkedActivityIds = new Set(
-      [...habitTreesToday.values()].flatMap((nodes) => nodes.map((n) => n.activityId)),
-    );
-
-    const planChecksRows = await db
-      .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status })
-      .from(planChecks)
-      .where(and(eq(planChecks.planId, planPerson.planId), inArray(planChecks.date, [date, yesterday])));
-    const planCheckByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.status]));
-
-    const firstBlockStart = todaysBlocks.length ? Math.min(...todaysBlocks.map((b) => toMinutes(b.startTime))) : DAY_END;
-
-    const carryEvents: AgendaEvent[] = carryBlocks.map((b) => {
-      const info = kindInfo(b.kind);
-      // Abierto (sin end_time): se extiende hasta el primer bloque de hoy
-      // (o 24:00 si no hay ninguno). Con end_time explícito que cruza
-      // medianoche: termina a esa hora exacta, no en firstBlockStart.
-      const endMinutes = b.endTime ? toMinutes(b.endTime) : firstBlockStart;
-      return {
-        key: `plan-carry-${b.blockId}`,
-        kind: "plan",
-        refId: b.blockId,
-        itemType: "plan",
-        itemId: null,
-        start: 0,
-        duration: Math.max(1, endMinutes),
-        title: b.text,
-        accent: info.color,
-        icon: info.icon,
-        badge: info.label,
-        done: planCheckByKey.get(`${yesterday}:${b.blockId}`) === "done",
-        status: (planCheckByKey.get(`${yesterday}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
-        autoTime: false,
-        editHref: `/dashboard?date=${yesterday}`,
-        // Solo principales — los secundarios (is_optional) salen de acá y
-        // se muestran aparte en el panel "Secundarios" del dashboard.
-        habitChecks: splitPrincipalSecondary(habitTreesYesterday.get(b.blockId) ?? []).principal,
-        extras: extrasYesterday.get(b.blockId) ?? [],
-        planKind: b.kind,
-        flexible: b.flexible,
-      };
-    });
-
-    const todayEvents: AgendaEvent[] = todaysBlocks.map((b) => {
-      const info = kindInfo(b.kind);
-      const start = toMinutes(b.startTime);
-      const endMinutes = b.endTime ? toMinutes(b.endTime) : DAY_END;
-      return {
-        key: `plan-${b.blockId}`,
-        kind: "plan",
-        refId: b.blockId,
-        itemType: "plan",
-        itemId: null,
-        start,
-        duration: Math.max(1, endMinutes - start),
-        title: b.text,
-        accent: info.color,
-        icon: info.icon,
-        badge: info.label,
-        done: planCheckByKey.get(`${date}:${b.blockId}`) === "done",
-        status: (planCheckByKey.get(`${date}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
-        autoTime: false,
-        editHref: `/dashboard?date=${date}`,
-        habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
-        extras: extrasToday.get(b.blockId) ?? [],
-        planKind: b.kind,
-        endLabel: b.endTime ? undefined : "24:00",
-        projected: b.isProjected,
-        flexible: b.flexible,
-      };
-    });
-
-    planBlockEvents = [...carryEvents, ...todayEvents];
+    const built = await buildPlanBlockEvents(planCtx, planPerson.personId, date, userId);
+    planBlockEvents = built.events;
+    linkedActivityIds = built.linkedActivityIds;
   }
 
   const taskById = new Map(allTasks.map((t) => [t.id, t]));
