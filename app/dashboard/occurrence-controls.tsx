@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBusyGuard } from "./busy-guard";
 import { defaultOnResult, maybeShowReminder } from "./safe-action-button";
 import { toggleLogToday, markHabitOccurrence } from "./habitos/actions";
@@ -23,15 +24,26 @@ function toFormData(fields: Record<string, string>): FormData {
 // "Marcada como no hecha/Hoy no · Deshacer" solo se pasa al ENTRAR a
 // missed/skipped (nunca al salir) — Deshacer reusa la misma acción que
 // ya se auto-togglea a pendiente al recibir su propio estado otra vez.
-function useOccurrenceRunner(initialStatus: OccurrenceStatus) {
+//
+// `confirmPersonName` (opcional, solo /dashboard/persona/[id]): si está
+// presente, `run()` no ejecuta de una — abre un ConfirmDialog controlado
+// ("¿Seguro que quieres marcar esto en el plan de {nombre}?") y solo al
+// confirmar corre el cuerpo real (`doRun`). Sin este parámetro ("Tu día"),
+// el comportamiento es idéntico al de siempre.
+function useOccurrenceRunner(initialStatus: OccurrenceStatus, confirmPersonName?: string) {
   const [status, setStatus] = useState<OccurrenceStatus>(initialStatus);
   useEffect(() => setStatus(initialStatus), [initialStatus]);
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   useBusyGuard(pending);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    spec: ActionSpec;
+    nextStatus: OccurrenceStatus;
+    opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec };
+  } | null>(null);
 
-  function run(
+  function doRun(
     spec: ActionSpec,
     nextStatus: OccurrenceStatus,
     opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec } = {},
@@ -70,7 +82,38 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus) {
     });
   }
 
-  return { status, pending, run };
+  function run(
+    spec: ActionSpec,
+    nextStatus: OccurrenceStatus,
+    opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec } = {},
+  ) {
+    if (!spec) return;
+    if (confirmPersonName) {
+      setPendingConfirm({ spec, nextStatus, opts });
+      return;
+    }
+    doRun(spec, nextStatus, opts);
+  }
+
+  const confirmDialog: ReactNode = confirmPersonName ? (
+    <ConfirmDialog
+      open={!!pendingConfirm}
+      onOpenChange={(v) => {
+        if (!v) setPendingConfirm(null);
+      }}
+      title={`¿Seguro que quieres marcar esto en el plan de ${confirmPersonName}?`}
+      confirmLabel="Confirmar"
+      cancelLabel="Cancelar"
+      tone="neutral"
+      action={() => {
+        const p = pendingConfirm;
+        setPendingConfirm(null);
+        if (p) doRun(p.spec, p.nextStatus, p.opts);
+      }}
+    />
+  ) : null;
+
+  return { status, pending, run, confirmDialog };
 }
 
 // Para una fila de AgendaEvent — "Tu día" (DayEventRow/MobileDayRow).
@@ -78,8 +121,8 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus) {
 // (ver lib/plan/primary-action.ts): hábitos y bloques de Plan solo
 // tienen ✓/✗ (el ❄️ gratis y los protectores cubren los días malos);
 // "Hoy no" (⏭) es exclusivo de tareas. citas/notas no tienen ninguno.
-export function useOccurrenceControls(ev: AgendaEvent, date: string) {
-  const { status, pending, run } = useOccurrenceRunner(ev.status);
+export function useOccurrenceControls(ev: AgendaEvent, date: string, confirmPersonName?: string) {
+  const { status, pending, run, confirmDialog } = useOccurrenceRunner(ev.status, confirmPersonName);
   const liveEv = { ...ev, done: status === "done", status };
 
   function tapPrimary() {
@@ -108,6 +151,7 @@ export function useOccurrenceControls(ev: AgendaEvent, date: string) {
     tapSkipped,
     canMissed: !!missedActionFor(liveEv, date, status),
     canSkipped: !!skippedActionFor(liveEv, date),
+    confirmDialog,
   };
 }
 
@@ -118,8 +162,13 @@ export function useOccurrenceControls(ev: AgendaEvent, date: string) {
 // marcado acá se ve igual al recargar en cualquiera de los otros
 // lugares, porque todos leen la misma fila de activity_logs. Solo ✓/✗ —
 // ningún hábito (ni vicio) tiene "Hoy no", eso es exclusivo de tareas.
-export function useHabitOccurrenceControls(activityId: string, date: string, initialStatus: OccurrenceStatus) {
-  const { status, pending, run } = useOccurrenceRunner(initialStatus);
+export function useHabitOccurrenceControls(
+  activityId: string,
+  date: string,
+  initialStatus: OccurrenceStatus,
+  confirmPersonName?: string,
+) {
+  const { status, pending, run, confirmDialog } = useOccurrenceRunner(initialStatus, confirmPersonName);
 
   function tapPrimary() {
     run({ action: toggleLogToday, fields: { activityId, date } }, status === "done" ? "pending" : "done", {
@@ -135,7 +184,7 @@ export function useHabitOccurrenceControls(activityId: string, date: string, ini
     });
   }
 
-  return { status, pending, tapPrimary, tapMissed, canMissed: true };
+  return { status, pending, tapPrimary, tapMissed, canMissed: true, confirmDialog };
 }
 
 // Botones ✗[/⏭] — 44px, mismo patrón visual en escritorio y móvil. No

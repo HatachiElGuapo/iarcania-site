@@ -33,12 +33,14 @@ export function MobileSubHabits({
   blockText,
   subHabits,
   extras = [],
+  confirmPersonName,
 }: {
   date: string;
   blockId: string;
   blockText: string;
   subHabits: HabitNode[];
   extras?: PlanExtra[];
+  confirmPersonName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -62,7 +64,9 @@ export function MobileSubHabits({
       </button>
       <BottomSheetModal open={open} onOpenChange={setOpen} title={blockText} returnFocusRef={triggerRef}>
         <div className="p-1.5">
-          {subHabits.length > 0 && <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} />}
+          {subHabits.length > 0 && (
+            <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} confirmPersonName={confirmPersonName} />
+          )}
           <ExtrasSection date={date} blockId={blockId} extras={extras} />
         </div>
       </BottomSheetModal>

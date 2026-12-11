@@ -107,11 +107,13 @@ export function SubHabitsDropdown({
   blockId,
   subHabits,
   extras = [],
+  confirmPersonName,
 }: {
   date: string;
   blockId: string;
   subHabits: HabitNode[];
   extras?: PlanExtra[];
+  confirmPersonName?: string;
 }) {
   function countDeep(nodes: HabitNode[]): { done: number; total: number } {
     return nodes.reduce(
@@ -133,7 +135,7 @@ export function SubHabitsDropdown({
       </summary>
       {subHabits.length > 0 && (
         <div className="mt-1.5 rounded-ui border border-line bg-surface-sunken p-1.5">
-          <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} />
+          <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} confirmPersonName={confirmPersonName} />
         </div>
       )}
       <ExtrasSection date={date} blockId={blockId} extras={extras} />

@@ -92,12 +92,12 @@ export default async function PersonaPage({
         <>
           <div className="hidden flex-col gap-1.5 md:flex">
             {sorted.map((ev) => (
-              <DayEventRow key={ev.key} ev={ev} date={date} readOnly={isFuture} />
+              <DayEventRow key={ev.key} ev={ev} date={date} readOnly={isFuture} confirmPersonName={person.name} />
             ))}
           </div>
           <div className="flex flex-col gap-1.5 md:hidden">
             {sorted.map((ev) => (
-              <MobileDayRow key={ev.key} ev={ev} date={date} readOnly={isFuture} />
+              <MobileDayRow key={ev.key} ev={ev} date={date} readOnly={isFuture} confirmPersonName={person.name} />
             ))}
           </div>
         </>

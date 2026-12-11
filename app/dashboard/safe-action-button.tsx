@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast, type ToastInput } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBusyGuard } from "./busy-guard";
 import { showReminder } from "./reminder-bus";
 import {
@@ -73,6 +74,11 @@ export function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) 
 // refresca la página y, si se pasó `onResult`, entrega lo que devolvió la
 // action (ej. para decidir un toast de felicitación); si no, usa
 // `defaultOnResult`. Error: toast rojo con el mensaje, sin romper nada más.
+//
+// `confirm` (opcional, solo /dashboard/persona/[id]): si está presente, el
+// click abre un ConfirmDialog con ese título en vez de ejecutar la action
+// de una — solo al confirmar corre el mismo cuerpo de siempre. Sin este
+// prop (como en "Tu día") el comportamiento es idéntico al de antes.
 export function SafeActionButton({
   action,
   fields,
@@ -80,6 +86,7 @@ export function SafeActionButton({
   disabled,
   onResult,
   ariaLabel,
+  confirm,
   children,
 }: {
   action: (formData: FormData) => Promise<unknown> | void;
@@ -88,14 +95,16 @@ export function SafeActionButton({
   disabled?: boolean;
   onResult?: (result: unknown) => void;
   ariaLabel?: string;
+  confirm?: { title: ReactNode };
   children: ReactNode;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   useBusyGuard(pending);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  function handleClick() {
+  function runAction() {
     startTransition(async () => {
       try {
         const fd = new FormData();
@@ -116,9 +125,33 @@ export function SafeActionButton({
     });
   }
 
+  function handleClick() {
+    if (confirm) {
+      setConfirmOpen(true);
+      return;
+    }
+    runAction();
+  }
+
   return (
-    <button type="button" onClick={handleClick} disabled={disabled || pending} className={className} aria-label={ariaLabel}>
-      {children}
-    </button>
+    <>
+      <button type="button" onClick={handleClick} disabled={disabled || pending} className={className} aria-label={ariaLabel}>
+        {children}
+      </button>
+      {confirm && (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={confirm.title}
+          confirmLabel="Confirmar"
+          cancelLabel="Cancelar"
+          tone="neutral"
+          action={() => {
+            setConfirmOpen(false);
+            runAction();
+          }}
+        />
+      )}
+    </>
   );
 }

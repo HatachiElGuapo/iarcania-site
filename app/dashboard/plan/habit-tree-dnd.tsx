@@ -215,6 +215,7 @@ function HabitRow({
   onCounterChanged,
   collapsed,
   onToggleCollapse,
+  confirmPersonName,
 }: {
   item: FlatItem;
   date: string;
@@ -224,6 +225,7 @@ function HabitRow({
   onCounterChanged: (activityId: string, value: number, done: boolean, toastMessage: string | null) => void;
   collapsed: boolean;
   onToggleCollapse: (activityId: string) => void;
+  confirmPersonName?: string;
 }) {
   const { node, depth } = item;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -242,7 +244,11 @@ function HabitRow({
     pending: markPending,
     tapMissed,
     canMissed,
-  } = useHabitOccurrenceControls(node.activityId, date, node.status);
+    confirmDialog,
+  } = useHabitOccurrenceControls(node.activityId, date, node.status, confirmPersonName);
+  const confirm = confirmPersonName
+    ? { title: `¿Seguro que quieres marcar esto en el plan de ${confirmPersonName}?` }
+    : undefined;
 
   function onHabitResult(result: unknown) {
     if (!result || typeof result !== "object") return;
@@ -260,6 +266,7 @@ function HabitRow({
   }
 
   return (
+    <>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
@@ -298,6 +305,7 @@ function HabitRow({
                 action={toggleLogToday}
                 fields={{ activityId: node.activityId, date }}
                 onResult={onHabitResult}
+                confirm={confirm}
                 className={`focus-ring flex h-5 w-5 shrink-0 items-center justify-center rounded-ui border text-[10px] ${
                   node.done ? "border-accent bg-accent text-white" : "border-line-strong text-transparent"
                 }`}
@@ -327,6 +335,7 @@ function HabitRow({
             action={toggleLogToday}
             fields={{ activityId: node.activityId, date }}
             onResult={onHabitResult}
+            confirm={confirm}
             className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-ui py-1 text-left transition-colors duration-120 hover:bg-surface-2"
           >
             <span
@@ -355,6 +364,8 @@ function HabitRow({
         <HabitNodeMenu date={date} blockId={blockId} node={node} depth={(depth + 1) as 1 | 2 | 3} allNodes={allNodes} />
       </div>
     </div>
+    {confirmDialog}
+    </>
   );
 }
 
@@ -373,7 +384,17 @@ function RootDropZone({ active }: { active: boolean }) {
   );
 }
 
-export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; blockId: string; subHabits: HabitNode[] }) {
+export function HabitTreeDnd({
+  date,
+  blockId,
+  subHabits,
+  confirmPersonName,
+}: {
+  date: string;
+  blockId: string;
+  subHabits: HabitNode[];
+  confirmPersonName?: string;
+}) {
   // Id estable para DndContext (useId, no el contador interno de dnd-kit)
   // — con varios HabitTreeDnd montados en la misma página (uno por
   // bloque), el contador autogenerado no coincide entre el render de
@@ -634,6 +655,7 @@ export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; block
               onCounterChanged={onCounterChanged}
               collapsed={collapsedIds.has(item.id)}
               onToggleCollapse={toggleCollapse}
+              confirmPersonName={confirmPersonName}
             />
           ))}
         </div>

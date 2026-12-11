@@ -39,13 +39,19 @@ export function DayEventRow({
   date,
   secondaryGroups,
   readOnly,
+  confirmPersonName,
 }: {
   ev: AgendaEvent;
   date: string;
   secondaryGroups?: Record<SecondaryBand, SecondaryEntry[]>;
   readOnly?: boolean;
+  confirmPersonName?: string;
 }) {
-  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped } = useOccurrenceControls(ev, date);
+  const { status, pending, tapPrimary, tapMissed, tapSkipped, canMissed, canSkipped, confirmDialog } = useOccurrenceControls(
+    ev,
+    date,
+    confirmPersonName,
+  );
   const done = status === "done";
   const hasTree = (ev.habitChecks && ev.habitChecks.length > 0) || (ev.extras && ev.extras.length > 0) || false;
   const flexibleCount = ev.flexible ? countDeep(ev.habitChecks ?? []) : null;
@@ -202,7 +208,7 @@ export function DayEventRow({
             <div className="ml-9">
               {ev.habitChecks && ev.habitChecks.length > 0 && (
                 <div className="rounded-ui border border-line bg-surface-sunken p-1.5">
-                  <HabitTreeDnd date={date} blockId={ev.refId} subHabits={ev.habitChecks} />
+                  <HabitTreeDnd date={date} blockId={ev.refId} subHabits={ev.habitChecks} confirmPersonName={confirmPersonName} />
                 </div>
               )}
               <ExtrasSection date={date} blockId={ev.refId} extras={ev.extras ?? []} />
@@ -210,9 +216,16 @@ export function DayEventRow({
           )
         ) : (
           <div className="ml-9">
-            <SubHabitsDropdown date={date} blockId={ev.refId} subHabits={ev.habitChecks ?? []} extras={ev.extras ?? []} />
+            <SubHabitsDropdown
+              date={date}
+              blockId={ev.refId}
+              subHabits={ev.habitChecks ?? []}
+              extras={ev.extras ?? []}
+              confirmPersonName={confirmPersonName}
+            />
           </div>
         ))}
+      {confirmDialog}
     </div>
   );
 }
