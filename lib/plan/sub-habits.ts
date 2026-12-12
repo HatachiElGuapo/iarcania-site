@@ -22,6 +22,9 @@ export type HabitNode = {
   countSteps: number[] | null;
   weeklyTarget: number | null;
   diasSemana: number[] | null;
+  // Pantalla propia en vez del checkbox normal (ej. "prospeccion_papel") —
+  // ver habit-tree-dnd.tsx. null = comportamiento normal.
+  specialAction: string | null;
   currentValue: number;
   done: boolean;
   // Status PROPIO del nodo (su propia fila de activity_logs, nunca el
@@ -45,6 +48,7 @@ type Row = {
   countSteps: number[] | null;
   weeklyTarget: number | null;
   diasSemana: number[] | null;
+  specialAction: string | null;
 };
 
 // sort_order ascendente, nombre como desempate — mismo criterio en los 3
@@ -71,6 +75,7 @@ export async function loadHabitTreesByBlock(
       unit: activities.unit,
       countSteps: activities.countSteps,
       weeklyTarget: activities.weeklyTarget,
+      specialAction: activities.specialAction,
       diasSemana: activities.diasSemana,
     })
     .from(planBlockActivities)
@@ -93,6 +98,7 @@ export async function loadHabitTreesByBlock(
           unit: activities.unit,
           countSteps: activities.countSteps,
           weeklyTarget: activities.weeklyTarget,
+          specialAction: activities.specialAction,
           diasSemana: activities.diasSemana,
         })
         .from(activities)
@@ -114,6 +120,7 @@ export async function loadHabitTreesByBlock(
           unit: activities.unit,
           countSteps: activities.countSteps,
           weeklyTarget: activities.weeklyTarget,
+          specialAction: activities.specialAction,
           diasSemana: activities.diasSemana,
         })
         .from(activities)
@@ -174,6 +181,7 @@ export async function loadHabitTreesByBlock(
       countSteps: r.countSteps,
       weeklyTarget: r.weeklyTarget,
       diasSemana: r.diasSemana,
+      specialAction: r.specialAction,
       currentValue,
       done,
       status: ownStatus,

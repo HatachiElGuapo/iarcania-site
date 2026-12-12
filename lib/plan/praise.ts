@@ -65,3 +65,26 @@ export function pickStreakMilestoneMessage(days: number): string {
 export function pickProtectorGainedMessage(): string {
   return "Protector de racha ganado — 3 días seguidos cumplidos.";
 }
+
+// Cierre de "Pasar del papel" (ver prospeccion/papel-grid.tsx) — premio
+// más alto que ayer, o un múltiplo de 10 en los "no" acumulados.
+const PREMIO_LEVEL_UP_PHRASES = [
+  "Mejor premio que ayer. Vas subiendo.",
+  "Superaste el premio de ayer.",
+  "Hoy llegaste más lejos que ayer.",
+  "Subiste de nivel respecto a ayer.",
+];
+
+const NO_MILESTONE_PHRASES = [
+  "Cada no te acerca al sí. Vas firme.",
+  "Otro bloque de 10 no — eso es constancia.",
+  "Los no se acumulan, el sí también está más cerca.",
+];
+
+export function pickPremioLevelUpMessage(): string {
+  return pickRandom(PREMIO_LEVEL_UP_PHRASES);
+}
+
+export function pickNoMilestoneMessage(): string {
+  return pickRandom(NO_MILESTONE_PHRASES);
+}

@@ -6,7 +6,7 @@ import { tasks } from "@/lib/db/schema/trabajo";
 import { activities, activityLogs } from "@/lib/db/schema/habitos";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
-import { todayISO, addDaysISO, nowHHMM } from "@/lib/date/bogota";
+import { todayISO, addDaysISO, mondayOfWeekISO, nowHHMM } from "@/lib/date/bogota";
 import { buildDayEvents, type AgendaEvent } from "@/lib/agenda/day-events";
 import { fmtTime, fmtDuration } from "@/lib/agenda/time";
 import { findPlanPersonForUser, loadPlanContextById, toPlanData } from "@/lib/plan/load";
@@ -58,9 +58,9 @@ import { PendingPanel } from "./pending-panel";
 import { OverduePanel, type OverdueTask } from "./overdue-panel";
 import { ReviewSection } from "./review-section";
 import { PlanDayEventsCard } from "./plan/household-section";
-import { getOverdueSeguimientos } from "./prospeccion/actions";
-import { ProspectSeguimientosCard } from "./prospeccion/seguimientos-card";
-import type { Visit } from "@/lib/prospeccion/compute";
+import { getOverdueSeguimientos, getVisitsForRange, getProspectSettings, countTotalNo } from "./prospeccion/actions";
+import { ProspeccionWeekCard } from "./prospeccion/week-card";
+import { weekDayTotals, type Visit } from "@/lib/prospeccion/compute";
 
 const PRIORITY_COLOR: Record<string, string> = {
   alta: "text-danger",
@@ -379,6 +379,17 @@ export default async function RutinasPage({
   let planPeopleAll: { id: string; name: string }[] = [];
   let planDayEvents: ResolvedEvent[] = [];
   const prospectSeguimientos = await getOverdueSeguimientos(userId, today);
+  const prospectMonday = mondayOfWeekISO(today);
+  const [prospectWeekVisits, prospectSettingsRow, prospectTotalNo] = await Promise.all([
+    getVisitsForRange(userId, prospectMonday, addDaysISO(prospectMonday, 6)),
+    getProspectSettings(userId),
+    countTotalNo(userId),
+  ]);
+  const prospectPremios = [...prospectSettingsRow.premios].sort((a, b) => a - b);
+  const prospectDays = Array.from({ length: 7 }, (_, i) => addDaysISO(prospectMonday, i)).map((d) => {
+    const dayVisits = prospectWeekVisits.filter((v) => v.date === d);
+    return { date: d, premio: weekDayTotals(d, dayVisits, prospectPremios).premio };
+  });
   const yesterday = addDaysISO(today, -1);
   if (planPerson) {
     const planCtx = await loadPlanContextById(planPerson.planId);
@@ -495,6 +506,8 @@ export default async function RutinasPage({
         planDayEvents={planDayEvents}
         planPeopleAll={planPeopleAll}
         prospectSeguimientos={prospectSeguimientos}
+        prospectDays={prospectDays}
+        prospectTotalNo={prospectTotalNo}
       />
       <div className="hidden flex-col gap-4 p-8 md:flex">
         <PageHeader
@@ -697,7 +710,7 @@ export default async function RutinasPage({
       )}
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
-      <ProspectSeguimientosCard seguimientos={prospectSeguimientos} />
+      <ProspeccionWeekCard days={prospectDays} totalNo={prospectTotalNo} seguimientos={prospectSeguimientos} />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 
@@ -929,6 +942,8 @@ type MobileHoyProps = {
   planDayEvents: ResolvedEvent[];
   planPeopleAll: { id: string; name: string }[];
   prospectSeguimientos: Visit[];
+  prospectDays: { date: string; premio: number | null }[];
+  prospectTotalNo: number;
 };
 
 function MobileHoy({
@@ -973,6 +988,8 @@ function MobileHoy({
   planDayEvents,
   planPeopleAll,
   prospectSeguimientos,
+  prospectDays,
+  prospectTotalNo,
 }: MobileHoyProps) {
   const isFuture = date > today;
   return (
@@ -1088,7 +1105,7 @@ function MobileHoy({
       <SecondaryCard groups={secondaryGroups} pendingActivityIds={pendingSecondaryIds} date={date} />
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
-      <ProspectSeguimientosCard seguimientos={prospectSeguimientos} />
+      <ProspeccionWeekCard days={prospectDays} totalNo={prospectTotalNo} seguimientos={prospectSeguimientos} />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 

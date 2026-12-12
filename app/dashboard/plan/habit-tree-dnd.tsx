@@ -31,6 +31,7 @@ import { toggleLogToday } from "../habitos/actions";
 import { useHabitOccurrenceControls, OccurrenceButtons } from "../occurrence-controls";
 import { reorderHabitNode, moveHabitNodeToParent, moveHabitNodeToTopLevel } from "./actions";
 import { HabitNodeMenu } from "./habit-node-menu";
+import { ProspeccionSubHabitButton } from "../prospeccion/papel-grid";
 import { CounterControls } from "./counter-controls";
 import type { HabitNode } from "@/lib/plan/sub-habits";
 import { HabitIcon } from "@/lib/icons/habit-icons";
@@ -298,7 +299,9 @@ function HabitRow({
         ) : (
           <span className="w-4 shrink-0" />
         )}
-        {node.targetValue != null ? (
+        {node.specialAction === "prospeccion_papel" ? (
+          <ProspeccionSubHabitButton activityId={node.activityId} date={date} done={node.done} />
+        ) : node.targetValue != null ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1 py-1">
             <div className="flex min-w-0 items-center gap-2">
               <SafeActionButton
