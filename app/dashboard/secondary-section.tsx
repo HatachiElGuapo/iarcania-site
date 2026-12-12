@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { SafeActionButton } from "./safe-action-button";
 import { toggleLogToday } from "./habitos/actions";
 import { useHabitOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { DeferButton } from "./plan/defer-button";
-import { CompactModalCard } from "./compact-modal-card";
-import { PlanCheckButton } from "./plan/block-check";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { CompactModalCard, BottomSheetModal } from "./compact-modal-card";
+import { PlanCheckButton, PlanMissedButton } from "./plan/block-check";
+import { setCheck } from "./plan/actions";
 import { CounterControls } from "./plan/counter-controls";
 import type { HabitNode } from "@/lib/plan/sub-habits";
 import { HabitIcon } from "@/lib/icons/habit-icons";
@@ -86,6 +88,17 @@ export function updateValueInGroups(
 export function countTotals(groups: Record<SecondaryBand, SecondaryEntry[]>) {
   const entries = [...groups.manana, ...groups.tarde, ...groups.noche];
   return { total: entries.length, done: entries.filter((e) => e.node.done).length };
+}
+
+// "Revisado" = tiene su propio ✓ (done) o ✗ (missed) — a diferencia de
+// countTotals (que solo cuenta hecho), cuenta cualquier secundario ya
+// tocado. Usado para decidir si falta alguno antes de ofrecer cerrar el
+// bloque completo (PastSecondaryDropdown/PastSecondaryRow más abajo).
+export function countReviewed(groups: Record<SecondaryBand, SecondaryEntry[]>) {
+  const entries = [...groups.manana, ...groups.tarde, ...groups.noche];
+  const reviewed = entries.filter((e) => e.node.done || e.node.status === "missed").length;
+  const hasMissed = entries.some((e) => e.node.status === "missed");
+  return { total: entries.length, reviewed, hasMissed };
 }
 
 function SecondaryRow({
@@ -384,44 +397,66 @@ export function SecondaryCard({
   );
 }
 
-// Desplegable de los secundarios de un día YA PASADO (hoy: los de ayer,
-// debajo de la fila del bloque "Secundarios" en "Plan · sin marcar").
-// Mismo shell que SecondaryCard (CompactModalCard: modal centrado en
-// escritorio, hoja a pantalla completa en móvil). Muestra el día completo
-// (Mañana/Tarde/Noche, sin el filtro por hora de fin del bloque que usa el
-// bloque de hoy) para poder marcar uno por uno lo que sí se hizo — ej.
-// Dientes 1 de 3, sin hilo, lectura sí. Todo se guarda con `date` (la
-// fecha de ayer). Sin "Aplazar": no aplica a un día que ya pasó.
+// Ventana de los secundarios de un día YA PASADO (hoy: los de ayer) desde
+// la fila del bloque "Secundarios" en "Plan · sin marcar". Modo controlado
+// (`open`/`onOpenChange`, ver PastSecondaryRowButtons): la fila entera es
+// el disparador, así que acá no se pinta ningún botón propio — BottomSheetModal
+// es un portal a document.body, no afecta el layout de la fila aunque se
+// renderice adentro suyo. Sin controlar (`open` no definido) usa su propio
+// CompactModalCard con botón "Ver secundarios", para poder seguir usándose
+// suelto si hiciera falta en otro lado.
 //
-// `blockId` es del bloque "Secundarios" de ESE día — al completar el
-// último (acá adentro, no al abrir con todo ya marcado) se ofrece
-// cerrarlo con el mismo PlanCheckButton que usa el resto del Plan, para
-// no tener que salir a buscar el ✓ del bloque aparte.
+// Muestra el día completo (Mañana/Tarde/Noche, sin el filtro por hora de
+// fin del bloque que usa el bloque de hoy) para poder marcar uno por uno
+// lo que sí se hizo — ej. Dientes 1 de 3, sin hilo, lectura sí. Todo se
+// guarda con `date` (la fecha de ayer). Sin "Aplazar": no aplica a un día
+// que ya pasó.
+//
+// `blockId` es del bloque "Secundarios" de ESE día — al quedar TODOS
+// revisados (✓ o ✗, no solo hecho — ver countReviewed) acá adentro, nunca
+// al abrir ya completo (ver `didMountRef`), se ofrece cerrar el bloque:
+// si todos quedaron ✓, "Sí, cerrar" lo marca done; si hay algún ✗, "Cerrar
+// bloque" lo marca missed — mismos PlanCheckButton/PlanMissedButton que
+// usa el resto del Plan, para el mismo toast de racha.
 export function PastSecondaryDropdown({
   groups: initialGroups,
   date,
   blockId,
   className = "",
+  open: openProp,
+  onOpenChange,
 }: {
   groups: Record<SecondaryBand, SecondaryEntry[]>;
   date: string;
   blockId: string;
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlled ? openProp : internalOpen;
+  const setOpen = controlled ? onOpenChange ?? (() => {}) : setInternalOpen;
   const [groups, setGroups] = useState(initialGroups);
-  // Solo se muestra al COMPLETAR el último en este momento (nunca al abrir
-  // con todo ya marcado, ver afterChange) — desmarcar algo lo oculta, para
-  // que si se vuelve a completar más tarde pregunte otra vez.
+  // Solo se muestra al COMPLETAR el último revisado en este momento (nunca
+  // al abrir con todo ya revisado) — desmarcar algo lo oculta, para que si
+  // se vuelve a completar más tarde pregunte otra vez. `didMountRef` evita
+  // que la primera sincronización de props (al abrir) cuente como cambio.
   const [showConfirm, setShowConfirm] = useState(false);
+  const didMountRef = useRef(false);
 
   useEffect(() => {
     setGroups(initialGroups);
+    if (didMountRef.current) {
+      const { total, reviewed } = countReviewed(initialGroups);
+      setShowConfirm(total > 0 && reviewed === total);
+    }
+    didMountRef.current = true;
   }, [initialGroups]);
 
   function afterChange(next: Record<SecondaryBand, SecondaryEntry[]>) {
-    const { total, done } = countTotals(next);
-    setShowConfirm(total > 0 && done === total);
+    const { total, reviewed } = countReviewed(next);
+    setShowConfirm(total > 0 && reviewed === total);
   }
 
   function onToggled(activityId: string, done: boolean) {
@@ -442,6 +477,63 @@ export function PastSecondaryDropdown({
   }
 
   const { total, done } = countTotals(groups);
+  const { hasMissed } = countReviewed(groups);
+
+  const body = (
+    <>
+      <SecondaryModalContent
+        groups={groups}
+        date={date}
+        onToggled={onToggled}
+        onCounterChanged={onCounterChanged}
+        hideDefer
+        emptyText="Ese día no tenía secundarios."
+      />
+      {showConfirm && (
+        <div className="mx-3.5 mb-3.5 flex flex-col gap-2 rounded-ui border border-accent/30 bg-accent-soft p-3">
+          <p className="text-[12px] text-ink">Marcaste todos los secundarios de ayer. ¿Cerrar el bloque?</p>
+          <div className="flex gap-2">
+            {hasMissed ? (
+              <PlanMissedButton
+                date={date}
+                blockId={blockId}
+                isMissed={false}
+                onResult={onBlockClosed}
+                className="focus-ring rounded-ui border border-danger bg-danger px-3 py-1.5 text-meta font-medium text-white"
+              >
+                Cerrar bloque
+              </PlanMissedButton>
+            ) : (
+              <PlanCheckButton
+                date={date}
+                blockId={blockId}
+                isDone={false}
+                onResult={onBlockClosed}
+                className="focus-ring rounded-ui border border-accent bg-accent px-3 py-1.5 text-meta font-medium text-white"
+              >
+                Sí, cerrar
+              </PlanCheckButton>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowConfirm(false)}
+              className="focus-ring rounded-ui border border-line px-3 py-1.5 text-meta text-ink-muted"
+            >
+              Todavía no
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (controlled) {
+    return (
+      <BottomSheetModal open={open} onOpenChange={setOpen} title="Secundarios de ayer">
+        {body}
+      </BottomSheetModal>
+    );
+  }
 
   return (
     <div className={className}>
@@ -452,38 +544,61 @@ export function PastSecondaryDropdown({
         open={open}
         onOpenChange={setOpen}
       >
-        <SecondaryModalContent
-          groups={groups}
-          date={date}
-          onToggled={onToggled}
-          onCounterChanged={onCounterChanged}
-          hideDefer
-          emptyText="Ese día no tenía secundarios."
-        />
-        {showConfirm && (
-          <div className="mx-3.5 mb-3.5 flex flex-col gap-2 rounded-ui border border-accent/30 bg-accent-soft p-3">
-            <p className="text-[12px] text-ink">Marcaste todos los secundarios de ayer. ¿Cerrar el bloque?</p>
-            <div className="flex gap-2">
-              <PlanCheckButton
-                date={date}
-                blockId={blockId}
-                isDone={false}
-                onResult={onBlockClosed}
-                className="focus-ring rounded-ui border border-accent bg-accent px-3 py-1.5 text-meta font-medium text-white"
-              >
-                Sí, cerrar
-              </PlanCheckButton>
-              <button
-                type="button"
-                onClick={() => setShowConfirm(false)}
-                className="focus-ring rounded-ui border border-line px-3 py-1.5 text-meta text-ink-muted"
-              >
-                Todavía no
-              </button>
-            </div>
-          </div>
-        )}
+        {body}
       </CompactModalCard>
     </div>
+  );
+}
+
+// ✓/✗ de la fila "Secundarios" en "Plan · sin marcar" — a diferencia de
+// cualquier otro bloque, el ✓ no cierra el bloque de un toque: abre la
+// ventana de arriba (PastSecondaryDropdown, controlada — la fila entera
+// es el disparador, sin su propio botón de apertura) para forzar a
+// revisarlos antes. El ✗ cierra directo si ya no queda nada por revisar
+// (`unreviewed === 0`); si falta algo, pide confirmar cuántos con
+// ConfirmDialog antes de marcar missed.
+export function PastSecondaryRowButtons({
+  date,
+  blockId,
+  groups,
+  checkClassName,
+  missedClassName,
+}: {
+  date: string;
+  blockId: string;
+  groups: Record<SecondaryBand, SecondaryEntry[]>;
+  checkClassName: string;
+  missedClassName: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const { total, reviewed } = countReviewed(groups);
+  const unreviewed = total - reviewed;
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={checkClassName} aria-label="Ver secundarios de ayer">
+        ✓
+      </button>
+      {unreviewed > 0 ? (
+        <ConfirmDialog
+          trigger={
+            <button type="button" className={missedClassName} aria-label="No lo hice">
+              ✗
+            </button>
+          }
+          title={`Te faltan ${unreviewed} secundario${unreviewed === 1 ? "" : "s"} sin revisar. ¿Marcar el bloque como no hecho?`}
+          confirmLabel="Marcar como no hecho"
+          action={async (fd) => {
+            await setCheck(fd);
+          }}
+          hidden={{ date, blockId, status: "missed" }}
+        />
+      ) : (
+        <PlanMissedButton date={date} blockId={blockId} isMissed={false} className={missedClassName}>
+          ✗
+        </PlanMissedButton>
+      )}
+      <PastSecondaryDropdown groups={groups} date={date} blockId={blockId} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

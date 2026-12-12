@@ -19,7 +19,7 @@ import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
 import type { StreakResult } from "@/lib/streak/shared";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { getSecondaryHabitsForPerson, groupSecondaryEntries, type SecondaryBand, type SecondaryEntry } from "@/lib/plan/secondary";
-import { SecondaryCard, PastSecondaryDropdown } from "./secondary-section";
+import { SecondaryCard, PastSecondaryRowButtons } from "./secondary-section";
 import { HabitsCard } from "./habits-card";
 import { DayProgressPanel } from "./day-progress-panel";
 import { BlockIcon } from "@/lib/icons/habit-icons";
@@ -655,26 +655,35 @@ export default async function RutinasPage({
                   <span className="shrink-0 tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
                   <span className="shrink-0">{kind.icon}</span>
                   <span className="min-w-0 flex-1 truncate text-ink">{b.text}</span>
-                  <PlanCheckButton
-                    date={b.date}
-                    blockId={b.blockId}
-                    isDone={false}
-                    className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-success/40 hover:text-success"
-                  >
-                    ✓
-                  </PlanCheckButton>
-                  <PlanMissedButton
-                    date={b.date}
-                    blockId={b.blockId}
-                    isMissed={false}
-                    className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
-                  >
-                    ✗
-                  </PlanMissedButton>
+                  {b.kind === "secundarios" ? (
+                    <PastSecondaryRowButtons
+                      date={b.date}
+                      blockId={b.blockId}
+                      groups={yesterdaySecondaryGroups}
+                      checkClassName="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-success/40 hover:text-success"
+                      missedClassName="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
+                    />
+                  ) : (
+                    <>
+                      <PlanCheckButton
+                        date={b.date}
+                        blockId={b.blockId}
+                        isDone={false}
+                        className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-success/40 hover:text-success"
+                      >
+                        ✓
+                      </PlanCheckButton>
+                      <PlanMissedButton
+                        date={b.date}
+                        blockId={b.blockId}
+                        isMissed={false}
+                        className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
+                      >
+                        ✗
+                      </PlanMissedButton>
+                    </>
+                  )}
                 </div>
-                {b.kind === "secundarios" && (
-                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2.5" />
-                )}
                 </div>
               );
             })}
@@ -1032,26 +1041,35 @@ function MobileHoy({
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
                   <span className="shrink-0 text-[15px]">{kind.icon}</span>
                   <span className="min-w-0 flex-1 line-clamp-2 break-words text-[14px] text-ink">{b.text}</span>
-                  <PlanCheckButton
-                    date={b.date}
-                    blockId={b.blockId}
-                    isDone={false}
-                    className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
-                  >
-                    ✓
-                  </PlanCheckButton>
-                  <PlanMissedButton
-                    date={b.date}
-                    blockId={b.blockId}
-                    isMissed={false}
-                    className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
-                  >
-                    ✗
-                  </PlanMissedButton>
+                  {b.kind === "secundarios" ? (
+                    <PastSecondaryRowButtons
+                      date={b.date}
+                      blockId={b.blockId}
+                      groups={yesterdaySecondaryGroups}
+                      checkClassName="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+                      missedClassName="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+                    />
+                  ) : (
+                    <>
+                      <PlanCheckButton
+                        date={b.date}
+                        blockId={b.blockId}
+                        isDone={false}
+                        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+                      >
+                        ✓
+                      </PlanCheckButton>
+                      <PlanMissedButton
+                        date={b.date}
+                        blockId={b.blockId}
+                        isMissed={false}
+                        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+                      >
+                        ✗
+                      </PlanMissedButton>
+                    </>
+                  )}
                 </ListCard>
-                {b.kind === "secundarios" && (
-                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2" />
-                )}
                 </div>
               );
             })}
