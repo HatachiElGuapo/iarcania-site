@@ -636,7 +636,7 @@ export default async function RutinasPage({
                   </PlanSkipButton>
                 </div>
                 {b.kind === "secundarios" && (
-                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} className="ml-2.5" />
+                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2.5" />
                 )}
                 </div>
               );
@@ -1038,7 +1038,7 @@ function MobileHoy({
                   </PlanSkipButton>
                 </ListCard>
                 {b.kind === "secundarios" && (
-                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} className="ml-2" />
+                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2" />
                 )}
                 </div>
               );
