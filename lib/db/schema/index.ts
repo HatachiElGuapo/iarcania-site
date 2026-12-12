@@ -25,3 +25,4 @@ export * from "./crm";
 export * from "./agencia";
 export * from "./marco";
 export * from "./plan";
+export * from "./reminders";

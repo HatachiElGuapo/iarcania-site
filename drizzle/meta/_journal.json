@@ -365,6 +365,13 @@
       "when": 1796917811604,
       "tag": "0051_activity_logs_unique_index",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797034516462,
+      "tag": "0052_petite_post",
+      "breakpoints": true
     }
   ]
 }
