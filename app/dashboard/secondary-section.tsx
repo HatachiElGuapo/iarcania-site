@@ -212,11 +212,13 @@ export function SecondaryGroupEntry({
   date,
   onToggled,
   onCounterChanged,
+  hideDefer = false,
 }: {
   entry: SecondaryEntry;
   date: string;
   onToggled: (activityId: string, done: boolean) => void;
   onCounterChanged: (activityId: string, value: number, done: boolean) => void;
+  hideDefer?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1 rounded-ui border border-line bg-surface px-2 py-1.5">
@@ -225,7 +227,9 @@ export function SecondaryGroupEntry({
           <span className="tabular-nums">{entry.dueTime}</span>
           <span className="truncate">· {entry.blockText}</span>
         </div>
-        <DeferButton date={date} blockId={entry.blockId} text={entry.blockText} startTime={entry.blockStartTime} />
+        {!hideDefer && (
+          <DeferButton date={date} blockId={entry.blockId} text={entry.blockText} startTime={entry.blockStartTime} />
+        )}
       </div>
       <SecondaryRow node={entry.node} date={date} depth={0} onToggled={onToggled} onCounterChanged={onCounterChanged} />
     </div>
@@ -240,15 +244,19 @@ export function SecondaryModalContent({
   date,
   onToggled,
   onCounterChanged,
+  hideDefer = false,
+  emptyText = "Sin secundarios pendientes hoy.",
 }: {
   groups: Record<SecondaryBand, SecondaryEntry[]>;
   date: string;
   onToggled: (activityId: string, done: boolean) => void;
   onCounterChanged: (activityId: string, value: number, done: boolean) => void;
+  hideDefer?: boolean;
+  emptyText?: string;
 }) {
   const { total } = countTotals(groups);
   if (total === 0) {
-    return <p className="px-3.5 py-3 text-xs text-ink-muted">Sin secundarios pendientes hoy.</p>;
+    return <p className="px-3.5 py-3 text-xs text-ink-muted">{emptyText}</p>;
   }
   return (
     <div className="flex flex-col gap-3 p-3.5">
@@ -266,6 +274,7 @@ export function SecondaryModalContent({
                   date={date}
                   onToggled={onToggled}
                   onCounterChanged={onCounterChanged}
+                  hideDefer={hideDefer}
                 />
               ))}
             </div>
@@ -345,5 +354,65 @@ export function SecondaryCard({
     >
       <SecondaryModalContent groups={groups} date={date} onToggled={onToggled} onCounterChanged={onCounterChanged} />
     </CompactModalCard>
+  );
+}
+
+// Desplegable de los secundarios de un día YA PASADO (hoy: los de ayer,
+// debajo de la fila del bloque "Secundarios" en "Plan · sin marcar").
+// Muestra el día completo (Mañana/Tarde/Noche, sin el filtro por hora de
+// fin del bloque que usa el bloque de hoy) para poder marcar uno por uno
+// lo que sí se hizo — ej. Dientes 1 de 3, sin hilo, lectura sí. Todo se
+// guarda con `date` (la fecha de ayer). Sin "Aplazar": no aplica a un día
+// que ya pasó.
+export function PastSecondaryDropdown({
+  groups: initialGroups,
+  date,
+  className = "",
+}: {
+  groups: Record<SecondaryBand, SecondaryEntry[]>;
+  date: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState(initialGroups);
+
+  useEffect(() => {
+    setGroups(initialGroups);
+  }, [initialGroups]);
+
+  function onToggled(activityId: string, done: boolean) {
+    setGroups((g) => cascadeDoneInGroups(g, activityId, done));
+  }
+
+  function onCounterChanged(activityId: string, value: number, done: boolean) {
+    setGroups((g) => cascadeDoneInGroups(updateValueInGroups(g, activityId, value), activityId, done));
+  }
+
+  const { total, done } = countTotals(groups);
+
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="focus-ring flex min-h-9 items-center gap-1 text-[12px] text-ink-dim hover:text-ink"
+      >
+        {open ? "▾" : "▸"} Ver secundarios
+        <span className="tabular-nums"> ({done}/{total})</span>
+      </button>
+      {open && (
+        <div className="rounded-ui border border-line bg-surface-sunken">
+          <SecondaryModalContent
+            groups={groups}
+            date={date}
+            onToggled={onToggled}
+            onCounterChanged={onCounterChanged}
+            hideDefer
+            emptyText="Ese día no tenía secundarios."
+          />
+        </div>
+      )}
+    </div>
   );
 }

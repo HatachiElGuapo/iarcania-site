@@ -19,7 +19,7 @@ import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { getSecondaryHabitsForPerson, groupSecondaryEntries, type SecondaryBand, type SecondaryEntry } from "@/lib/plan/secondary";
-import { SecondaryCard } from "./secondary-section";
+import { SecondaryCard, PastSecondaryDropdown } from "./secondary-section";
 import { HabitsCard } from "./habits-card";
 import { DayProgressPanel } from "./day-progress-panel";
 import { BlockIcon } from "@/lib/icons/habit-icons";
@@ -313,6 +313,9 @@ export default async function RutinasPage({
   let pendingMinimums: PendingMinimumBlock[] = [];
   let pendingSecondary: PendingSecondaryHabit[] = [];
   let secondaryGroups: Record<SecondaryBand, SecondaryEntry[]> = { manana: [], tarde: [], noche: [] };
+  // Secundarios de AYER (día completo) — para el desplegable debajo del
+  // bloque "Secundarios" en "Plan · sin marcar".
+  let yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]> = { manana: [], tarde: [], noche: [] };
   let streakResult = { streak: 0, protectors: 0, best: 0 };
   // "Plan de la casa" (otras personas del plan) y "Eventos del día" —
   // antes solo vivían en la vista de día de /dashboard/plan (quitada, ver
@@ -372,6 +375,11 @@ export default async function RutinasPage({
           planPending.push({ blockId: b.blockId, date: yesterday, startTime: b.startTime, text: b.text, kind: b.kind });
         }
       }
+      if (planPending.some((b) => b.kind === "secundarios")) {
+        yesterdaySecondaryGroups = groupSecondaryEntries(
+          await getSecondaryHabitsForPerson(planCtx, userId, planPerson.personId, yesterday),
+        );
+      }
     }
   }
   const pendingSecondaryIds = pendingSecondary.map((p) => p.activityId);
@@ -414,6 +422,7 @@ export default async function RutinasPage({
         overdueTasks={overdueTasks}
         upcomingAppointments={upcomingAppointments}
         planPending={planPending}
+        yesterdaySecondaryGroups={yesterdaySecondaryGroups}
         events={events}
         morningEvents={morningEvents}
         middayEvents={middayEvents}
@@ -602,8 +611,8 @@ export default async function RutinasPage({
             {planPending.map((b) => {
               const kind = kindInfo(b.kind);
               return (
+                <div key={`${b.date}-${b.blockId}`} className="flex flex-col gap-1">
                 <div
-                  key={`${b.date}-${b.blockId}`}
                   className="flex items-center gap-2.5 rounded-ui bg-surface-sunken px-2.5 py-1.5 text-meta"
                 >
                   <span className="shrink-0 tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
@@ -625,6 +634,10 @@ export default async function RutinasPage({
                   >
                     ✗
                   </PlanSkipButton>
+                </div>
+                {b.kind === "secundarios" && (
+                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} className="ml-2.5" />
+                )}
                 </div>
               );
             })}
@@ -839,6 +852,7 @@ type MobileHoyProps = {
   overdueTasks: OverdueTask[];
   upcomingAppointments: { id: string; title: string; type: string; datetime: Date }[];
   planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[];
+  yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   events: AgendaEvent[];
   morningEvents: AgendaEvent[];
   middayEvents: AgendaEvent[];
@@ -899,6 +913,7 @@ function MobileHoy({
   overdueTasks,
   upcomingAppointments,
   planPending,
+  yesterdaySecondaryGroups,
   events,
   morningEvents,
   middayEvents,
@@ -1000,7 +1015,8 @@ function MobileHoy({
             {planPending.map((b) => {
               const kind = kindInfo(b.kind);
               return (
-                <ListCard key={`${b.date}-${b.blockId}`} tone="surface-2">
+                <div key={`${b.date}-${b.blockId}`} className="flex flex-col gap-1">
+                <ListCard tone="surface-2">
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
                   <span className="shrink-0 text-[15px]">{kind.icon}</span>
                   <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{b.text}</span>
@@ -1021,6 +1037,10 @@ function MobileHoy({
                     ✗
                   </PlanSkipButton>
                 </ListCard>
+                {b.kind === "secundarios" && (
+                  <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} className="ml-2" />
+                )}
+                </div>
               );
             })}
           </div>
