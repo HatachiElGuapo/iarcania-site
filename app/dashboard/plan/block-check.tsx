@@ -31,7 +31,7 @@ function usePlanToast() {
   };
 }
 
-// Checkbox principal de un bloque — ✓ hecho / ✗ saltado, con toast de
+// Checkbox principal de un bloque — ✓ hecho / ✗ no lo hice, con toast de
 // felicitación/racha. Usado en la grilla de escritorio y en la lista móvil
 // (ver `compact`, que cambia solo el tamaño). `onResult` opcional corre
 // DESPUÉS del toast — para que un llamador (ej. PastSecondaryDropdown)
@@ -64,6 +64,7 @@ export function PlanCheckButton({
       fields={{ date, blockId, status: isDone ? "" : "done" }}
       disabled={disabled}
       onResult={onResult}
+      ariaLabel="Marcar hecho"
       className={className}
     >
       {children}
@@ -71,17 +72,21 @@ export function PlanCheckButton({
   );
 }
 
-export function PlanSkipButton({
+// "No lo hice" — cuenta como fallo de racha/cumplimiento (ver
+// lib/plan/streak-pure.ts), a diferencia del extinto PlanSkipButton
+// ('skipped', neutral). Tocar de nuevo el estado activo lo vuelve a
+// pendiente.
+export function PlanMissedButton({
   date,
   blockId,
-  isSkipped,
+  isMissed,
   className,
   disabled,
   children,
 }: {
   date: string;
   blockId: string;
-  isSkipped: boolean;
+  isMissed: boolean;
   className?: string;
   disabled?: boolean;
   children: React.ReactNode;
@@ -90,9 +95,10 @@ export function PlanSkipButton({
   return (
     <SafeActionButton
       action={setCheck}
-      fields={{ date, blockId, status: isSkipped ? "" : "skipped" }}
+      fields={{ date, blockId, status: isMissed ? "" : "missed" }}
       disabled={disabled}
       onResult={onResult}
+      ariaLabel="No lo hice"
       className={className}
     >
       {children}
@@ -109,11 +115,13 @@ export function SubHabitsDropdown({
   blockId,
   subHabits,
   extras = [],
+  confirmPersonName,
 }: {
   date: string;
   blockId: string;
   subHabits: HabitNode[];
   extras?: PlanExtra[];
+  confirmPersonName?: string;
 }) {
   function countDeep(nodes: HabitNode[]): { done: number; total: number } {
     return nodes.reduce(
@@ -135,7 +143,7 @@ export function SubHabitsDropdown({
       </summary>
       {subHabits.length > 0 && (
         <div className="mt-1.5 rounded-ui border border-line bg-surface-sunken p-1.5">
-          <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} />
+          <HabitTreeDnd date={date} blockId={blockId} subHabits={subHabits} confirmPersonName={confirmPersonName} />
         </div>
       )}
       <ExtrasSection date={date} blockId={blockId} extras={extras} />

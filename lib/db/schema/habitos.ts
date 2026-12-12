@@ -9,6 +9,7 @@ import {
   date,
   timestamp,
   index,
+  uniqueIndex,
   check,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -150,6 +151,12 @@ export const activityLogs = pgTable(
     value: numeric("value", { precision: 10, scale: 2, mode: "number" })
       .notNull()
       .default(1),
+    // 'done' (hecho — para hábitos con meta, solo es día cumplido si además
+    // value >= target_value, ver lib/habits/counter.ts), 'missed' (no lo
+    // hice — cuenta como fallo de racha) o 'skipped' (lo salté — neutral,
+    // excluido del día). Default 'done' porque toda fila que ya existía
+    // antes de esta columna representaba un hecho real.
+    status: text("status").notNull().default("done"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -161,5 +168,46 @@ export const activityLogs = pgTable(
       t.date,
     ),
     userDateIdx: index("activity_logs_user_date_idx").on(t.userId, t.date),
+    activityDateUnique: uniqueIndex("activity_logs_activity_date_unique").on(
+      t.activityId,
+      t.date,
+    ),
+    statusCheck: check(
+      "activity_logs_status_chk",
+      sql`${t.status} IN ('done','missed','skipped')`,
+    ),
+  }),
+);
+
+// Detalle opcional de una recaída de un "vicio" (frequency='recurrente')
+// — NO es lo que decide el estado del día (eso sigue siendo la fila única
+// de activity_logs, ✓/✗ como cualquier hábito y lo único que lee la
+// racha). Un día puede tener 0, 1 o varios eventos; borrar todos los
+// eventos de un día NO vuelve el día a pendiente — el estado diario solo
+// cambia con los botones ✓/✗ (ver docs/2026-12-10-estados-actividad.md).
+export const vicioEventos = pgTable(
+  "vicio_eventos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    emociones: text("emociones").array(),
+    detonante: text("detonante"),
+    nota: text("nota"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => ({
+    activityOccurredIdx: index("vicio_eventos_activity_occurred_idx").on(
+      t.activityId,
+      t.occurredAt,
+    ),
+    userIdx: index("vicio_eventos_user_idx").on(t.userId),
   }),
 );

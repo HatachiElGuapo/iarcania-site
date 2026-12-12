@@ -167,10 +167,10 @@ async function collectDescendantIdsTx(tx: DbTx, activityId: string, date: string
 // aplica ese día no cuenta para nada, ni para bien ni para mal.
 async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: string, date: string): Promise<boolean> {
   const [log] = await tx
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.userId, userId), eq(activityLogs.activityId, activityId), eq(activityLogs.date, date)));
-  if (log) {
+  if (log?.status === "done") {
     const [activity] = await tx.select({ targetValue: activities.targetValue }).from(activities).where(eq(activities.id, activityId));
     if (isCounterDone(log.value, activity?.targetValue)) return true;
   }
@@ -195,10 +195,10 @@ async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: stri
 // solo para leerla).
 async function isActivityDoneOnDate(userId: string, activityId: string, date: string): Promise<boolean> {
   const [log] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.userId, userId), eq(activityLogs.activityId, activityId), eq(activityLogs.date, date)));
-  if (log) {
+  if (log?.status === "done") {
     const [activity] = await db.select({ targetValue: activities.targetValue }).from(activities).where(eq(activities.id, activityId));
     if (isCounterDone(log.value, activity?.targetValue)) return true;
   }
@@ -218,12 +218,21 @@ async function setLogsForIdsTx(tx: DbTx, userId: string, ids: string[], date: st
   if (ids.length === 0) return;
   if (done) {
     const existing = await tx
-      .select({ activityId: activityLogs.activityId })
+      .select({ activityId: activityLogs.activityId, status: activityLogs.status })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date), inArray(activityLogs.activityId, ids)));
     const existingSet = new Set(existing.map((e) => e.activityId));
     const toInsert = ids.filter((id) => !existingSet.has(id));
     if (toInsert.length) await tx.insert(activityLogs).values(toInsert.map((id) => ({ userId, activityId: id, date })));
+    // Una fila que ya existía con status missed/skipped (marcada a mano)
+    // pasa a done igual que si no existiera — la cascada de "hecho" manda.
+    const toFlip = existing.filter((e) => e.status !== "done").map((e) => e.activityId);
+    if (toFlip.length) {
+      await tx
+        .update(activityLogs)
+        .set({ status: "done" })
+        .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date), inArray(activityLogs.activityId, toFlip)));
+    }
   } else {
     await tx
       .delete(activityLogs)
@@ -255,7 +264,7 @@ async function writeBlockCheckTx(
   block: { planId: string; personId: string },
   blockId: string,
   date: string,
-  status: "" | "done" | "skipped",
+  status: "" | "done" | "missed" | "skipped",
   note: string | null,
   resolvedText: string,
 ) {
@@ -445,7 +454,7 @@ export async function applyBlockCheck(
     revalidatePath("/dashboard/habitos/rachas");
     return undefined;
   }
-  if (status !== "done" && status !== "skipped") throw new Error("Estado inválido");
+  if (status !== "done" && status !== "missed" && status !== "skipped") throw new Error("Estado inválido");
 
   const [day] = resolvePlan(planData, effectiveDate, effectiveDate);
   const resolved = day?.blocksByPerson[block.personId]?.find((b) => b.blockId === blockId);
@@ -456,10 +465,10 @@ export async function applyBlockCheck(
     : { streak: 0, protectors: 0, best: 0 };
 
   await db.transaction(async (tx) => {
-    await writeBlockCheckTx(tx, block, blockId, effectiveDate, status as "done" | "skipped", note, resolved.text);
+    await writeBlockCheckTx(tx, block, blockId, effectiveDate, status as "done" | "missed" | "skipped", note, resolved.text);
     // Marcar el bloque cascada hacia TODOS sus hábitos (principales y
-    // secundarios) y su descendencia — saltar no marca nada, saltar no es
-    // "hacerlo".
+    // secundarios) y su descendencia — saltar o "no lo hice" no marca
+    // nada, ninguno de los dos es "hacerlo".
     if (status === "done") await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, true);
   });
 
@@ -1151,7 +1160,11 @@ export async function applyHabitToggle(
         .select({ status: planChecks.status })
         .from(planChecks)
         .where(and(eq(planChecks.blockId, info.blockId), eq(planChecks.date, date)));
-      if (existingCheckTx?.status === "skipped") continue;
+      // "skipped"/"missed" solo los escribe una acción explícita del
+      // usuario (PlanSkipButton/PlanMissedButton) — nunca este auto-check,
+      // así que respetarlos acá es respetar esa decisión manual, no
+      // pisarla con la cascada automática de hábitos.
+      if (existingCheckTx?.status === "skipped" || existingCheckTx?.status === "missed") continue;
 
       if (shouldBeDone && existingCheckTx?.status !== "done") {
         const [day] = resolvePlan(planData!, date, date);

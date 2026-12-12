@@ -38,9 +38,8 @@ const BLOCKS: BlockSpec[] = [
         name: "Diario de sueños",
         children: [
           { name: "¿Soñé? (si recuerdo el sueño, anotarlo)" },
-          { name: "¿Quién voy a ser yo hoy?" },
           { name: "3 objetivos para hoy" },
-          { name: "¿Con qué intención haré las cosas hoy?" },
+          { name: "¿Quién voy a ser hoy y con qué intención haré las cosas?" },
         ],
       },
       { name: "Filosofías de vida", isOptional: true },

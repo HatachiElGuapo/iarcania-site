@@ -7,7 +7,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { agendaItems } from "@/lib/db/schema/agenda";
 import { activities, activityLogs } from "@/lib/db/schema/habitos";
-import { tasks, dailyFocus } from "@/lib/db/schema/trabajo";
+import { tasks, dailyFocus, taskTodaySkips } from "@/lib/db/schema/trabajo";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
 import { CATS } from "@/lib/constants/cats";
@@ -21,6 +21,13 @@ import { getPlanExtrasByBlock, type PlanExtra } from "@/lib/plan/extras";
 import { addDaysISO, todayISO } from "@/lib/date/bogota";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { isCounterDone } from "@/lib/habits/counter";
+
+// Estado de la ocurrencia de HOY (ver docs/2026-12-10-estados-actividad.md):
+// 'pending' (default) | 'done' | 'missed' (no lo hice, cuenta como fallo de
+// racha/cumplimiento) | 'skipped' (lo salté, neutral — sale del conteo del
+// día). `done` se mantiene como booleano derivado (`status === 'done'`)
+// para no romper los componentes existentes que ya lo leen.
+export type OccurrenceStatus = "pending" | "done" | "missed" | "skipped";
 
 export type AgendaEvent = {
   key: string;
@@ -39,6 +46,7 @@ export type AgendaEvent = {
   icon: string;
   badge: string;
   done: boolean;
+  status: OccurrenceStatus;
   autoTime: boolean; // hábito sin hora fija
   editHref: string | null;
   // Árbol de hábitos de primer nivel enlazados al bloque (y sus hijos/
@@ -111,6 +119,119 @@ export type DayEventsResult = {
   occupancy: { key: string; label: string; color: string; minutes: number }[];
 };
 
+// Bloques de Plan resueltos para UNA persona del plan (`personId`) en
+// `date`, con sus árboles de sub-hábitos y extras — extraído de
+// buildDayEvents para reusarlo también desde /dashboard/persona/[id]
+// (ver app/dashboard/persona/[id]/page.tsx), que pinta el día de OTRA
+// persona del plan (ej. Diana) con la misma lógica que "Tu día". Las
+// actividades/tareas enlazadas (loadHabitTreesByBlock, getPlanExtrasByBlock)
+// se filtran por `viewerUserId` a propósito: Diana no tiene cuenta propia,
+// sus hábitos y tareas viven bajo el user_id de quien administra el plan.
+export async function buildPlanBlockEvents(
+  planCtx: Awaited<ReturnType<typeof loadPlanContextById>>,
+  personId: string,
+  date: string,
+  viewerUserId: string,
+): Promise<{ events: AgendaEvent[]; linkedActivityIds: Set<string> }> {
+  const yesterday = addDaysISO(date, -1);
+  // `today` real (no la `date` que se esté viendo) separa pasado de
+  // proyección — ver comentario en resolve.ts. Si `date` es futura (se
+  // navegó adelante en Agenda), sus items se ven proyectados
+  // (cursor+1, +2…); si `date` es pasada, todo queda congelado en la
+  // posición real (nada que proyectar hacia atrás).
+  const resolvedRange = resolvePlan(toPlanData(planCtx), yesterday, date, todayISO());
+  const todayResolved = resolvedRange.find((d) => d.date === date) ?? null;
+  const before = resolvedRange.find((d) => d.date === yesterday) ?? null;
+  const todaysBlocks = todayResolved?.blocksByPerson[personId] ?? [];
+  // Bloque abierto (sin end_time) O que cruza medianoche con end_time
+  // explícito menor al start_time (ej. Dormir 21:00–04:40) — ambos se
+  // "cargan" en la vista de hoy.
+  const carryBlocks = (before?.blocksByPerson[personId] ?? []).filter((b) => !b.endTime || b.endTime < b.startTime);
+
+  // Árbol de hábitos por bloque (hasta 3 niveles) — uno resuelto para HOY
+  // y otro para AYER (los bloques "carry" que cruzan medianoche necesitan
+  // el estado de done de ayer, no el de hoy).
+  const [habitTreesToday, habitTreesYesterday, extrasToday, extrasYesterday] = await Promise.all([
+    loadHabitTreesByBlock(planCtx.plan.id, viewerUserId, date),
+    loadHabitTreesByBlock(planCtx.plan.id, viewerUserId, yesterday),
+    getPlanExtrasByBlock(viewerUserId, date),
+    getPlanExtrasByBlock(viewerUserId, yesterday),
+  ]);
+  const linkedActivityIds = new Set(
+    [...habitTreesToday.values()].flatMap((nodes) => nodes.map((n) => n.activityId)),
+  );
+
+  const planChecksRows = await db
+    .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status })
+    .from(planChecks)
+    .where(and(eq(planChecks.planId, planCtx.plan.id), inArray(planChecks.date, [date, yesterday])));
+  const planCheckByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.status]));
+
+  const firstBlockStart = todaysBlocks.length ? Math.min(...todaysBlocks.map((b) => toMinutes(b.startTime))) : DAY_END;
+
+  const carryEvents: AgendaEvent[] = carryBlocks.map((b) => {
+    const info = kindInfo(b.kind);
+    // Abierto (sin end_time): se extiende hasta el primer bloque de hoy
+    // (o 24:00 si no hay ninguno). Con end_time explícito que cruza
+    // medianoche: termina a esa hora exacta, no en firstBlockStart.
+    const endMinutes = b.endTime ? toMinutes(b.endTime) : firstBlockStart;
+    return {
+      key: `plan-carry-${b.blockId}`,
+      kind: "plan",
+      refId: b.blockId,
+      itemType: "plan",
+      itemId: null,
+      start: 0,
+      duration: Math.max(1, endMinutes),
+      title: b.text,
+      accent: info.color,
+      icon: info.icon,
+      badge: info.label,
+      done: planCheckByKey.get(`${yesterday}:${b.blockId}`) === "done",
+      status: (planCheckByKey.get(`${yesterday}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
+      autoTime: false,
+      editHref: `/dashboard?date=${yesterday}`,
+      // Solo principales — los secundarios (is_optional) salen de acá y
+      // se muestran aparte en el panel "Secundarios" del dashboard.
+      habitChecks: splitPrincipalSecondary(habitTreesYesterday.get(b.blockId) ?? []).principal,
+      extras: extrasYesterday.get(b.blockId) ?? [],
+      planKind: b.kind,
+      flexible: b.flexible,
+    };
+  });
+
+  const todayEvents: AgendaEvent[] = todaysBlocks.map((b) => {
+    const info = kindInfo(b.kind);
+    const start = toMinutes(b.startTime);
+    const endMinutes = b.endTime ? toMinutes(b.endTime) : DAY_END;
+    return {
+      key: `plan-${b.blockId}`,
+      kind: "plan",
+      refId: b.blockId,
+      itemType: "plan",
+      itemId: null,
+      start,
+      duration: Math.max(1, endMinutes - start),
+      title: b.text,
+      accent: info.color,
+      icon: info.icon,
+      badge: info.label,
+      done: planCheckByKey.get(`${date}:${b.blockId}`) === "done",
+      status: (planCheckByKey.get(`${date}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
+      autoTime: false,
+      editHref: `/dashboard?date=${date}`,
+      habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
+      extras: extrasToday.get(b.blockId) ?? [],
+      planKind: b.kind,
+      endLabel: b.endTime ? undefined : "24:00",
+      projected: b.isProjected,
+      flexible: b.flexible,
+    };
+  });
+
+  return { events: [...carryEvents, ...todayEvents], linkedActivityIds };
+}
+
 export async function buildDayEvents(userId: string, date: string): Promise<DayEventsResult> {
   const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows] = await Promise.all([
     db
@@ -164,7 +285,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         ),
       ),
     db
-      .select({ activityId: activityLogs.activityId, value: activityLogs.value })
+      .select({ activityId: activityLogs.activityId, value: activityLogs.value, status: activityLogs.status })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date))),
     // Las "3 acciones" de ESTE día (daily_focus, list_type='hoy') se ven
@@ -178,8 +299,28 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   ]);
   const focusTaskIds = new Set(focusRows.map((f) => f.taskId));
 
-  const doneHabitIds = new Set(habitLogs.map((l) => l.activityId));
+  const taskSkipRows = await db
+    .select({ taskId: taskTodaySkips.taskId })
+    .from(taskTodaySkips)
+    .where(and(eq(taskTodaySkips.userId, userId), eq(taskTodaySkips.date, date)));
+  const skippedTaskIds = new Set(taskSkipRows.map((r) => r.taskId));
+
+  const doneHabitIds = new Set(habitLogs.filter((l) => l.status === "done").map((l) => l.activityId));
   const valueByHabit = new Map(habitLogs.map((l) => [l.activityId, l.value]));
+  const habitStatusById = new Map(habitLogs.map((l) => [l.activityId, l.status as OccurrenceStatus]));
+
+  // Estado de ocurrencia de un hábito simple hecho/no-hecho (sin meta): el
+  // status guardado en activity_logs si hay fila, 'pending' si no.
+  function habitOccurrenceStatus(activityId: string): OccurrenceStatus {
+    return habitStatusById.get(activityId) ?? "pending";
+  }
+  // Un task.status solo conoce 'completada' — "Hoy no" (⏭) vive aparte en
+  // task_today_skips, nunca toca tasks.status (ver docs/2026-12-10-estados-
+  // actividad.md). No hay 'missed' para tareas, solo pending/done/skipped.
+  function taskOccurrenceStatus(taskId: string, isDone: boolean): OccurrenceStatus {
+    if (isDone) return "done";
+    return skippedTaskIds.has(taskId) ? "skipped" : "pending";
+  }
 
   // Bloques resueltos de Plan para la columna de este usuario (si tiene una
   // en algún plan). Un bloque puede tener uno o más hábitos enlazados
@@ -195,102 +336,9 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   let linkedActivityIds = new Set<string>();
   if (planPerson) {
     const planCtx = await loadPlanContextById(planPerson.planId);
-    // `today` real (no la `date` que se esté viendo) separa pasado de
-    // proyección — ver comentario en resolve.ts. Si `date` es futura (se
-    // navegó adelante en Agenda), sus items se ven proyectados
-    // (cursor+1, +2…); si `date` es pasada, todo queda congelado en la
-    // posición real (nada que proyectar hacia atrás).
-    const resolvedRange = resolvePlan(toPlanData(planCtx), yesterday, date, todayISO());
-    const todayResolved = resolvedRange.find((d) => d.date === date) ?? null;
-    const before = resolvedRange.find((d) => d.date === yesterday) ?? null;
-    const todaysBlocks = todayResolved?.blocksByPerson[planPerson.personId] ?? [];
-    // Bloque abierto (sin end_time) O que cruza medianoche con end_time
-    // explícito menor al start_time (ej. Dormir 21:00–04:40) — ambos se
-    // "cargan" en la vista de hoy.
-    const carryBlocks = (before?.blocksByPerson[planPerson.personId] ?? []).filter(
-      (b) => !b.endTime || b.endTime < b.startTime,
-    );
-
-    // Árbol de hábitos por bloque (hasta 3 niveles) — uno resuelto para HOY
-    // y otro para AYER (los bloques "carry" que cruzan medianoche necesitan
-    // el estado de done de ayer, no el de hoy).
-    const [habitTreesToday, habitTreesYesterday, extrasToday, extrasYesterday] = await Promise.all([
-      loadHabitTreesByBlock(planPerson.planId, userId, date),
-      loadHabitTreesByBlock(planPerson.planId, userId, yesterday),
-      getPlanExtrasByBlock(userId, date),
-      getPlanExtrasByBlock(userId, yesterday),
-    ]);
-    linkedActivityIds = new Set(
-      [...habitTreesToday.values()].flatMap((nodes) => nodes.map((n) => n.activityId)),
-    );
-
-    const planChecksRows = await db
-      .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status })
-      .from(planChecks)
-      .where(and(eq(planChecks.planId, planPerson.planId), inArray(planChecks.date, [date, yesterday])));
-    const planCheckByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.status]));
-
-    const firstBlockStart = todaysBlocks.length ? Math.min(...todaysBlocks.map((b) => toMinutes(b.startTime))) : DAY_END;
-
-    const carryEvents: AgendaEvent[] = carryBlocks.map((b) => {
-      const info = kindInfo(b.kind);
-      // Abierto (sin end_time): se extiende hasta el primer bloque de hoy
-      // (o 24:00 si no hay ninguno). Con end_time explícito que cruza
-      // medianoche: termina a esa hora exacta, no en firstBlockStart.
-      const endMinutes = b.endTime ? toMinutes(b.endTime) : firstBlockStart;
-      return {
-        key: `plan-carry-${b.blockId}`,
-        kind: "plan",
-        refId: b.blockId,
-        itemType: "plan",
-        itemId: null,
-        start: 0,
-        duration: Math.max(1, endMinutes),
-        title: b.text,
-        accent: info.color,
-        icon: info.icon,
-        badge: info.label,
-        done: planCheckByKey.get(`${yesterday}:${b.blockId}`) === "done",
-        autoTime: false,
-        editHref: `/dashboard?date=${yesterday}`,
-        // Solo principales — los secundarios (is_optional) salen de acá y
-        // se muestran aparte en el panel "Secundarios" del dashboard.
-        habitChecks: splitPrincipalSecondary(habitTreesYesterday.get(b.blockId) ?? []).principal,
-        extras: extrasYesterday.get(b.blockId) ?? [],
-        planKind: b.kind,
-        flexible: b.flexible,
-      };
-    });
-
-    const todayEvents: AgendaEvent[] = todaysBlocks.map((b) => {
-      const info = kindInfo(b.kind);
-      const start = toMinutes(b.startTime);
-      const endMinutes = b.endTime ? toMinutes(b.endTime) : DAY_END;
-      return {
-        key: `plan-${b.blockId}`,
-        kind: "plan",
-        refId: b.blockId,
-        itemType: "plan",
-        itemId: null,
-        start,
-        duration: Math.max(1, endMinutes - start),
-        title: b.text,
-        accent: info.color,
-        icon: info.icon,
-        badge: info.label,
-        done: planCheckByKey.get(`${date}:${b.blockId}`) === "done",
-        autoTime: false,
-        editHref: `/dashboard?date=${date}`,
-        habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
-        extras: extrasToday.get(b.blockId) ?? [],
-        planKind: b.kind,
-        endLabel: b.endTime ? undefined : "24:00",
-        projected: b.isProjected,
-        flexible: b.flexible,
-      };
-    });
-
-    planBlockEvents = [...carryEvents, ...todayEvents];
+    const built = await buildPlanBlockEvents(planCtx, planPerson.personId, date, userId);
+    planBlockEvents = built.events;
+    linkedActivityIds = built.linkedActivityIds;
   }
 
   const taskById = new Map(allTasks.map((t) => [t.id, t]));
@@ -337,13 +385,14 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       const start = hasTime ? toMinutes(h.horaSugerida as string) : habitCursor;
       if (!hasTime) habitCursor += HABIT_DURATION;
       const currentValue = valueByHabit.get(h.id) ?? 0;
-      const done = h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : doneHabitIds.has(h.id);
+      const status = habitStatusFor(h.id, h.targetValue, currentValue);
       return {
         id: h.id,
         name: h.name,
         start,
         autoTime: !hasTime,
-        done,
+        done: status === "done",
+        status,
         targetValue: h.targetValue,
         unit: h.unit,
         countSteps: h.countSteps,
@@ -351,13 +400,28 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       };
     });
 
+  // Estado de ocurrencia de un hábito (virtual o materializado): con meta
+  // (target_value), 'done' exige ADEMÁS llegar a la meta — un
+  // status='done' con value < target es progreso parcial, no día
+  // cumplido (ver lib/habits/counter.ts). missed/skipped explícitos
+  // (escritos por las nuevas acciones ✗/⏭) valen igual con o sin meta.
+  function habitStatusFor(activityId: string, targetValue: number | null, currentValue: number): OccurrenceStatus {
+    const rowStatus = habitOccurrenceStatus(activityId);
+    if (rowStatus !== "done") return rowStatus;
+    if (targetValue != null) return isCounterDone(currentValue, targetValue) ? "done" : "pending";
+    return "done";
+  }
+
   // Un hábito "habito" materializado como bloque real puede tener meta
   // (target_value) igual que uno virtual — done depende de llegar a la
   // meta, no de la mera existencia del log (ver isCounterDone).
   function isHabitDone(activityId: string): boolean {
     const info = habitInfoById.get(activityId);
-    if (info?.targetValue != null) return isCounterDone(valueByHabit.get(activityId), info.targetValue);
-    return doneHabitIds.has(activityId);
+    return habitStatusFor(activityId, info?.targetValue ?? null, valueByHabit.get(activityId) ?? 0) === "done";
+  }
+  function habitStatusForBlock(activityId: string): OccurrenceStatus {
+    const info = habitInfoById.get(activityId);
+    return habitStatusFor(activityId, info?.targetValue ?? null, valueByHabit.get(activityId) ?? 0);
   }
   function habitCounterFields(activityId: string) {
     const info = habitInfoById.get(activityId);
@@ -401,6 +465,12 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
             : b.itemType === "task" && b.itemId
               ? taskById.get(b.itemId)?.status === "completada"
               : false,
+        status:
+          b.itemType === "habito" && b.itemId
+            ? habitStatusForBlock(b.itemId)
+            : b.itemType === "task" && b.itemId
+              ? taskOccurrenceStatus(b.itemId, taskById.get(b.itemId)?.status === "completada")
+              : "pending",
         autoTime: false,
         editHref: `/dashboard/agenda?date=${date}&edit=${b.id}`,
         ...(b.itemType === "habito" && b.itemId ? habitCounterFields(b.itemId) : {}),
@@ -420,6 +490,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
     icon: "🔁",
     badge: h.autoTime ? "Hábito · sin hora" : "Hábito",
     done: h.done,
+    status: h.status,
     autoTime: h.autoTime,
     editHref: null,
     targetValue: h.targetValue,
@@ -441,6 +512,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
     icon: TYPE_META.task.icon,
     badge: t.autoTime ? "Tarea · sin hora" : "Tarea",
     done: t.status === "completada",
+    status: taskOccurrenceStatus(t.id, t.status === "completada"),
     autoTime: t.autoTime,
     editHref: `/dashboard/agenda?date=${date}&pre=${t.id}#agregar-bloque`,
   }));

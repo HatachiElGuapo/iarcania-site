@@ -10,13 +10,13 @@ import { todayISO, addDaysISO, nowHHMM } from "@/lib/date/bogota";
 import { buildDayEvents, type AgendaEvent } from "@/lib/agenda/day-events";
 import { fmtTime, fmtDuration } from "@/lib/agenda/time";
 import { findPlanPersonForUser, loadPlanContextById, toPlanData } from "@/lib/plan/load";
-import { resolvePlan, type ResolvedBlock, type ResolvedEvent } from "@/lib/plan/resolve";
+import { resolvePlan, type ResolvedEvent } from "@/lib/plan/resolve";
 import { kindInfo } from "@/lib/plan/kinds";
 import { getOrphanActivities, getOrphanPlanBlocks, type OrphanActivity, type OrphanPlanBlock } from "@/lib/plan/orphans";
 import { getPendingMinimumsForPerson, getPendingSecondaryHabits, type PendingMinimumBlock, type PendingSecondaryHabit } from "@/lib/plan/pending";
-import { computeVicioStats, type VicioStats } from "@/lib/habits/vicio-stats";
 import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
+import type { StreakResult } from "@/lib/streak/shared";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { getSecondaryHabitsForPerson, groupSecondaryEntries, type SecondaryBand, type SecondaryEntry } from "@/lib/plan/secondary";
 import { SecondaryCard, PastSecondaryDropdown } from "./secondary-section";
@@ -42,22 +42,22 @@ import {
 } from "@/components/ui";
 import { SectionHeader } from "@/components/ui/section-header";
 import { ListCard } from "@/components/ui/list-card";
-import { createActivity, incrementLog, decrementLog } from "./habitos/actions";
+import { createActivity } from "./habitos/actions";
+import { VicioRow } from "./vicio-row";
 import { NewTaskPanel } from "./new-task-panel";
 import { NewTaskSheet } from "./new-task-sheet";
 import { DayEventRow } from "./day-event-row";
 import { MobileDayRow } from "./mobile-day-row";
 import { DayTimeline } from "./day-timeline";
-import { primaryActionFor } from "@/lib/plan/primary-action";
 import { PlanBlockMenu } from "./plan/block-menu";
 import { TaskHabitMenu } from "./day-row-menu";
 import { SafeActionButton } from "./safe-action-button";
-import { PlanCheckButton, PlanSkipButton } from "./plan/block-check";
+import { PlanCheckButton, PlanMissedButton } from "./plan/block-check";
 import { DeferButton } from "./plan/defer-button";
 import { PendingPanel } from "./pending-panel";
 import { OverduePanel, type OverdueTask } from "./overdue-panel";
 import { ReviewSection } from "./review-section";
-import { HouseholdPlanSection, PlanDayEventsCard } from "./plan/household-section";
+import { PlanDayEventsCard } from "./plan/household-section";
 
 const PRIORITY_COLOR: Record<string, string> = {
   alta: "text-danger",
@@ -100,13 +100,17 @@ function fmtDayShort(iso: string) {
   });
 }
 
-// Racha actual: días consecutivos con log terminando en `from` — si `from`
-// (hoy) todavía no tiene log, la racha previa sigue contando desde ayer
-// (no se rompe hasta que cierre el día sin marcarlo). diasSemana (hábito
-// no todos los días, ver lib/habits/schedule.ts): los días que no aplican
-// se saltan sin romper ni contar — ver computeDailyStreak.
-function computeStreak(dates: Set<string> | undefined, from: string, diasSemana?: number[] | null): number {
-  return computeDailyStreak(dates ? [...dates] : [], from, diasSemana);
+// Racha actual con ❄️/🛡️ propios de este hábito (lib/streak/shared.ts) —
+// camina desde que el hábito existe (createdAt) hasta `from`. diasSemana
+// (hábito no todos los días, ver lib/habits/schedule.ts): los días que no
+// aplican no suman ni restan — ver computeDailyStreak.
+function computeStreak(
+  statusByDate: Map<string, "done" | "missed" | "skipped"> | undefined,
+  createdAt: string,
+  from: string,
+  diasSemana?: number[] | null,
+): StreakResult {
+  return computeDailyStreak(statusByDate ?? new Map(), createdAt, from, diasSemana);
 }
 
 // Los días que no aplican (diasSemana) se pintan igual que "hecho" — no
@@ -142,7 +146,7 @@ export default async function RutinasPage({
   const weekEnd = addDaysISO(date, 7);
   const lookbackStart = addDaysISO(date, -HABIT_LOOKBACK_DAYS);
 
-  const [dayEvents, dailyHabits, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios, viciosLogs] =
+  const [dayEvents, dailyHabits, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios] =
     await Promise.all([
     buildDayEvents(userId, date),
     db
@@ -157,6 +161,7 @@ export default async function RutinasPage({
         countSteps: activities.countSteps,
         weeklyTarget: activities.weeklyTarget,
         diasSemana: activities.diasSemana,
+        createdAt: activities.createdAt,
       })
       .from(activities)
       .where(
@@ -168,7 +173,12 @@ export default async function RutinasPage({
         ),
       ),
     db
-      .select({ activityId: activityLogs.activityId, date: activityLogs.date, value: activityLogs.value })
+      .select({
+        activityId: activityLogs.activityId,
+        date: activityLogs.date,
+        value: activityLogs.value,
+        status: activityLogs.status,
+      })
       .from(activityLogs)
       .where(and(eq(activityLogs.userId, userId), gte(activityLogs.date, lookbackStart), lte(activityLogs.date, date))),
     db
@@ -195,41 +205,53 @@ export default async function RutinasPage({
       )
       .orderBy(tasks.dueDate, tasks.timeDue),
     db
-      .select({ id: activities.id, name: activities.name })
+      .select({ id: activities.id, name: activities.name, createdAt: activities.createdAt })
       .from(activities)
       .where(and(eq(activities.userId, userId), eq(activities.isActive, true), eq(activities.frequency, "recurrente")))
       .orderBy(activities.name),
-    db
-      .select({ activityId: activityLogs.activityId })
-      .from(activityLogs)
-      .where(and(eq(activityLogs.userId, userId), eq(activityLogs.date, date))),
   ]);
 
-  const viciosCounts = new Map<string, number>();
-  for (const l of viciosLogs) viciosCounts.set(l.activityId, (viciosCounts.get(l.activityId) ?? 0) + 1);
-
-  // Racha de días sin registrar, mejor racha y último registro — todo el
-  // historial (sin recorte por lookback), una sola query extra solo si
-  // hay vicios. Se computa en memoria (lib/habits/vicio-stats.ts), sin
-  // tabla nueva.
+  // Vicios: hábitos sí/no en positivo ("Día sin {nombre}") — ✓ = día
+  // limpio, ✗ = recaí. Misma mecánica de racha/❄️/🛡️ que cualquier otro
+  // hábito diario (lib/habitos/streak.ts), nunca un contador de clicks.
   const vicioIds = vicios.map((v) => v.id);
-  const vicioAllLogs = vicioIds.length
+  const vicioLogs = vicioIds.length
     ? await db
-        .select({ activityId: activityLogs.activityId, date: activityLogs.date })
+        .select({ activityId: activityLogs.activityId, date: activityLogs.date, status: activityLogs.status })
         .from(activityLogs)
-        .where(and(eq(activityLogs.userId, userId), inArray(activityLogs.activityId, vicioIds)))
+        .where(
+          and(
+            eq(activityLogs.userId, userId),
+            inArray(activityLogs.activityId, vicioIds),
+            gte(activityLogs.date, lookbackStart),
+            lte(activityLogs.date, date),
+          ),
+        )
     : [];
-  const vicioDatesById = new Map<string, string[]>();
-  for (const l of vicioAllLogs) {
-    if (!vicioDatesById.has(l.activityId)) vicioDatesById.set(l.activityId, []);
-    vicioDatesById.get(l.activityId)!.push(l.date);
+  const statusByVicio = new Map<string, Map<string, "done" | "missed" | "skipped">>();
+  for (const l of vicioLogs) {
+    if (!statusByVicio.has(l.activityId)) statusByVicio.set(l.activityId, new Map());
+    statusByVicio.get(l.activityId)!.set(l.date, l.status as "done" | "missed" | "skipped");
   }
-  const vicioStatsById = new Map<string, VicioStats>();
-  for (const v of vicios) vicioStatsById.set(v.id, computeVicioStats(vicioDatesById.get(v.id) ?? [], today));
+  const vicioStatsById = new Map<string, StreakResult & { status: "pending" | "done" | "missed" }>();
+  for (const v of vicios) {
+    const createdAt = v.createdAt.toISOString().slice(0, 10);
+    const { streak, protectors, best } = computeDailyStreak(
+      statusByVicio.get(v.id) ?? new Map(),
+      createdAt > lookbackStart ? createdAt : lookbackStart,
+      today,
+      null,
+    );
+    const todayStatus = statusByVicio.get(v.id)?.get(date) ?? "pending";
+    vicioStatsById.set(v.id, { streak, protectors, best, status: todayStatus === "skipped" ? "pending" : todayStatus });
+  }
 
   const events = [...dayEvents.events].sort((a, b) => a.start - b.start);
-  const doneToday = events.filter((e) => e.done).length;
-  const totalToday = events.length;
+  // skipped sale del denominador (neutral, "como si no estuviera
+  // planeada"); missed sigue contando (fallo, igual que no haberla hecho).
+  const countableEvents = events.filter((e) => e.status !== "skipped");
+  const doneToday = countableEvents.filter((e) => e.done).length;
+  const totalToday = countableEvents.length;
   const pctToday = totalToday > 0 ? Math.round((doneToday / totalToday) * 100) : 0;
 
   // "Tu día" en 3 secciones por horario — el límite sale de configuración
@@ -237,9 +259,15 @@ export default async function RutinasPage({
   // se despliega sola mientras tenga algo sin hacer, se pliega al
   // completarse; nocturna se abre desde las 17:30 (solo relevante para
   // hoy — otros días queda cerrada hasta que se la abra a mano).
-  const morningEvents = events.filter((e) => e.start < MORNING_END_MIN);
-  const middayEvents = events.filter((e) => e.start >= MORNING_END_MIN && e.start < EVENING_START_MIN);
-  const nightEvents = events.filter((e) => e.start >= EVENING_START_MIN);
+  // Descartadas (✗/⏭) salen de las 3 secciones por horario y se agrupan
+  // aparte, al final — para que lo que sí falta hacer quede arriba y
+  // visible (pedido explícito: "tarde, quedarme solo con las que todavía
+  // voy a hacer").
+  const discardedEvents = events.filter((e) => e.status === "missed" || e.status === "skipped");
+  const activeEvents = events.filter((e) => e.status !== "missed" && e.status !== "skipped");
+  const morningEvents = activeEvents.filter((e) => e.start < MORNING_END_MIN);
+  const middayEvents = activeEvents.filter((e) => e.start >= MORNING_END_MIN && e.start < EVENING_START_MIN);
+  const nightEvents = activeEvents.filter((e) => e.start >= EVENING_START_MIN);
   const morningDone = morningEvents.filter((e) => e.done).length;
   const middayDone = middayEvents.filter((e) => e.done).length;
   const nightDone = nightEvents.filter((e) => e.done).length;
@@ -247,12 +275,27 @@ export default async function RutinasPage({
   const nightOpen = isToday && nowHHMM() >= "17:30";
 
   const logsByHabit = new Map<string, Set<string>>();
+  const statusByHabit = new Map<string, Map<string, "done" | "missed" | "skipped">>();
   const todayValueByHabit = new Map<string, number>();
   for (const l of habitLogs) {
-    if (!logsByHabit.has(l.activityId)) logsByHabit.set(l.activityId, new Set());
-    logsByHabit.get(l.activityId)!.add(l.date);
+    if (l.status === "done") {
+      if (!logsByHabit.has(l.activityId)) logsByHabit.set(l.activityId, new Set());
+      logsByHabit.get(l.activityId)!.add(l.date);
+    }
+    if (!statusByHabit.has(l.activityId)) statusByHabit.set(l.activityId, new Map());
+    statusByHabit.get(l.activityId)!.set(l.date, l.status as "done" | "missed" | "skipped");
     if (l.date === date) todayValueByHabit.set(l.activityId, l.value);
   }
+  // habitLogs solo trae HABIT_LOOKBACK_DAYS de historial (90) — capar el
+  // arranque de la simulación ahí, igual que el límite de siempre, en vez
+  // de "createdAt" crudo: si no, un hábito viejo caminaría desde antes del
+  // rango que efectivamente se consultó y vería puros 'missed' falsos.
+  const createdAtByHabit = new Map(
+    dailyHabits.map((h) => {
+      const createdAt = h.createdAt.toISOString().slice(0, 10);
+      return [h.id, createdAt > lookbackStart ? createdAt : lookbackStart];
+    }),
+  );
   // weeklyTarget (hábito no diario, ver lib/db/schema/habitos.ts) no entra
   // en la racha diaria "mejor racha" del header — no tiene sentido medir en
   // días algo que se espera saltar de a propósito.
@@ -261,7 +304,11 @@ export default async function RutinasPage({
   // hábitos es un contador "de hoy real", no debe moverse al navegar a un
   // día futuro con el Stepper — se ancla siempre a `today`, nunca a `date`.
   const bestStreak = dailyOnlyHabits.length
-    ? Math.max(...dailyOnlyHabits.map((h) => computeStreak(logsByHabit.get(h.id), today, h.diasSemana)))
+    ? Math.max(
+        ...dailyOnlyHabits.map(
+          (h) => computeStreak(statusByHabit.get(h.id), createdAtByHabit.get(h.id) ?? today, today, h.diasSemana).streak,
+        ),
+      )
     : 0;
 
   // diasSemana (ver lib/habits/schedule.ts): un hábito con días restringidos
@@ -270,10 +317,13 @@ export default async function RutinasPage({
     .filter((h) => isScheduledOnDate(h.diasSemana, date))
     .map((h) => {
       const dates = logsByHabit.get(h.id);
+      const todayStatus: "pending" | "done" | "missed" | "skipped" = statusByHabit.get(h.id)?.get(date) ?? "pending";
       const currentValue = todayValueByHabit.get(h.id) ?? 0;
-      const done = h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : (dates?.has(date) ?? false);
+      const done =
+        todayStatus === "done" && h.targetValue != null ? isCounterDone(currentValue, h.targetValue) : todayStatus === "done";
       const { countThisWeek, streakWeeks } =
         h.weeklyTarget != null ? computeWeeklyStreak([...(dates ?? [])], h.weeklyTarget, today) : { countThisWeek: 0, streakWeeks: 0 };
+      const { streak, protectors } = computeStreak(statusByHabit.get(h.id), createdAtByHabit.get(h.id) ?? today, today, h.diasSemana);
       return {
         id: h.id,
         name: h.name,
@@ -285,10 +335,12 @@ export default async function RutinasPage({
         countSteps: h.countSteps,
         currentValue,
         done,
+        status: todayStatus,
         weeklyTarget: h.weeklyTarget,
         weekCount: countThisWeek,
         weekStreak: streakWeeks,
-        streak: computeStreak(dates, today, h.diasSemana),
+        streak,
+        protectors,
         week: weekCells(dates, date, h.diasSemana),
       };
     })
@@ -299,7 +351,7 @@ export default async function RutinasPage({
         a.sortOrder - b.sortOrder ||
         a.name.localeCompare(b.name),
     );
-  const habitsDoneToday = habitsView.filter((h) => h.done).length;
+  const habitsDoneToday = habitsView.filter((h) => h.status !== "skipped" && h.done).length;
 
   // Plan: bloques de AYER (y solo ayer) que quedaron sin marcar (ni hecho
   // ni saltado) — para cerrarlos rápido antes de que se pierda el rastro.
@@ -317,14 +369,11 @@ export default async function RutinasPage({
   // bloque "Secundarios" en "Plan · sin marcar".
   let yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]> = { manana: [], tarde: [], noche: [] };
   let streakResult = { streak: 0, protectors: 0, best: 0 };
-  // "Plan de la casa" (otras personas del plan) y "Eventos del día" —
-  // antes solo vivían en la vista de día de /dashboard/plan (quitada, ver
-  // household-section.tsx). householdPeople vacío = usuario solo en el
-  // plan, la sección no se muestra.
+  // "Eventos del día" (plan_events, ej. cumpleaños) — antes solo vivía en la
+  // vista de día de /dashboard/plan (quitada). Las demás personas del plan
+  // (ej. Diana) ya no se muestran acá — tienen su propia entrada de menú y
+  // ruta (/dashboard/persona/[id], ver lib/plan/household.ts).
   let planPeopleAll: { id: string; name: string }[] = [];
-  let householdPeople: { id: string; name: string }[] = [];
-  let householdBlocksByPerson: Record<string, ResolvedBlock[]> = {};
-  let householdCheckByBlockId = new Map<string, { status: string; note: string | null }>();
   let planDayEvents: ResolvedEvent[] = [];
   const yesterday = addDaysISO(today, -1);
   if (planPerson) {
@@ -334,15 +383,6 @@ export default async function RutinasPage({
     const [planDay] = resolvePlan(toPlanData(planCtx), date, date, today);
     planDayEvents = planDay?.events ?? [];
     planPeopleAll = planCtx.people;
-    householdPeople = planCtx.people.filter((p) => p.id !== planPerson.personId);
-    if (planDay && householdPeople.length > 0) {
-      householdBlocksByPerson = Object.fromEntries(householdPeople.map((p) => [p.id, planDay.blocksByPerson[p.id] ?? []]));
-      const householdChecks = await db
-        .select({ blockId: planChecks.blockId, status: planChecks.status, note: planChecks.note })
-        .from(planChecks)
-        .where(and(eq(planChecks.planId, planPerson.planId), eq(planChecks.date, date)));
-      householdCheckByBlockId = new Map(householdChecks.map((c) => [c.blockId, { status: c.status, note: c.note }]));
-    }
     // La racha es SIEMPRE hasta HOY real (America/Bogota) — sin importar
     // qué `date` se esté mirando (Stepper, ?date= en la URL). Antes vivía
     // adentro del `if (isToday)` de abajo, así que navegar a cualquier
@@ -424,6 +464,7 @@ export default async function RutinasPage({
         planPending={planPending}
         yesterdaySecondaryGroups={yesterdaySecondaryGroups}
         events={events}
+        discardedEvents={discardedEvents}
         morningEvents={morningEvents}
         middayEvents={middayEvents}
         nightEvents={nightEvents}
@@ -435,7 +476,6 @@ export default async function RutinasPage({
         habitsView={habitsView}
         habitsDoneToday={habitsDoneToday}
         vicios={vicios}
-        viciosCounts={viciosCounts}
         vicioStatsById={vicioStatsById}
         secondaryGroups={secondaryGroups}
         pendingSecondaryIds={pendingSecondaryIds}
@@ -450,9 +490,6 @@ export default async function RutinasPage({
         orphanBlocks={orphanBlocks}
         planDayEvents={planDayEvents}
         planPeopleAll={planPeopleAll}
-        householdPeople={householdPeople}
-        householdBlocksByPerson={householdBlocksByPerson}
-        householdCheckByBlockId={householdCheckByBlockId}
       />
       <div className="hidden flex-col gap-4 p-8 md:flex">
         <PageHeader
@@ -606,7 +643,7 @@ export default async function RutinasPage({
             </a>
           }
         >
-          <p className="mb-2.5 text-meta text-ink-dim">De ayer — ni hecho ni saltado. Marcalos para no perder el rastro.</p>
+          <p className="mb-2.5 text-meta text-ink-dim">De ayer — sin marcar. Marcalos para no perder el rastro.</p>
           <div className="flex flex-col gap-1.5">
             {planPending.map((b) => {
               const kind = kindInfo(b.kind);
@@ -626,14 +663,14 @@ export default async function RutinasPage({
                   >
                     ✓
                   </PlanCheckButton>
-                  <PlanSkipButton
+                  <PlanMissedButton
                     date={b.date}
                     blockId={b.blockId}
-                    isSkipped={false}
+                    isMissed={false}
                     className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
                   >
                     ✗
-                  </PlanSkipButton>
+                  </PlanMissedButton>
                 </div>
                 {b.kind === "secundarios" && (
                   <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2.5" />
@@ -646,13 +683,6 @@ export default async function RutinasPage({
       )}
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
-      <HouseholdPlanSection
-        people={householdPeople}
-        blocksByPerson={householdBlocksByPerson}
-        checkByBlockId={householdCheckByBlockId}
-        date={date}
-        disabled={isFuture}
-      />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 
@@ -719,6 +749,21 @@ export default async function RutinasPage({
               )}
             </div>
           </details>
+
+          {discardedEvents.length > 0 && (
+            <details className="overflow-hidden rounded-ui-lg border border-line bg-surface">
+              <summary className="flex cursor-pointer items-center gap-2.5 border-b border-line bg-surface-2 px-3.5 py-3">
+                <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                  Descartadas ({discardedEvents.length})
+                </span>
+              </summary>
+              <div className="flex flex-col divide-y divide-line">
+                {discardedEvents.map((e) => (
+                  <DayEventRow key={e.key} ev={e} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -740,49 +785,20 @@ export default async function RutinasPage({
           <Card title="Vicios" count={vicios.length} flush>
             {vicios.length === 0 ? (
               <p className="px-3.5 py-3 text-xs text-ink-muted">
-                Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Recurrente&quot;, con
-                contador en vez de un simple hecho/no hecho).
+                Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Vicio (sí/no diario)&quot;:
+                ✓ día limpio, ✗ recaída).
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-line">
-                {vicios.map((v) => {
-                  const count = viciosCounts.get(v.id) ?? 0;
-                  const stats = vicioStatsById.get(v.id);
-                  return (
-                    <div key={v.id} className="flex items-center gap-2.5 px-3.5 py-2">
-                      <div className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">{v.name}</span>
-                        <span className="block truncate text-[10px] text-ink-dim">
-                          {stats?.lastDate
-                            ? `${stats.daysSinceLast} día${stats.daysSinceLast === 1 ? "" : "s"} sin · mejor racha ${stats.bestStreak} · último ${stats.lastDate}`
-                            : "sin registros todavía"}
-                        </span>
-                      </div>
-                      <SafeActionButton
-                        action={decrementLog}
-                        fields={{ activityId: v.id, date }}
-                        disabled={count === 0}
-                        className="focus-ring flex h-5 w-5 items-center justify-center rounded border border-line text-[11px] text-ink-dim hover:border-line-strong hover:text-ink disabled:opacity-30"
-                      >
-                        −
-                      </SafeActionButton>
-                      <span className="w-5 text-center text-sm font-semibold tabular-nums text-ink">{count}</span>
-                      <SafeActionButton
-                        action={incrementLog}
-                        fields={{ activityId: v.id, date }}
-                        className="focus-ring flex h-5 w-5 items-center justify-center rounded border border-line text-[11px] text-ink-dim hover:border-line-strong hover:text-ink"
-                      >
-                        +
-                      </SafeActionButton>
-                    </div>
-                  );
-                })}
+                {vicios.map((v) => (
+                  <VicioRow key={v.id} id={v.id} name={v.name} date={date} stats={vicioStatsById.get(v.id) ?? null} variant="desktop" />
+                ))}
               </div>
             )}
             <QuickCapture
               action={createActivity}
               name="name"
-              placeholder="Nuevo vicio a contar…"
+              placeholder="Nuevo vicio…"
               hidden={{ frequency: "recurrente" }}
               submitLabel="+"
             />
@@ -854,6 +870,7 @@ type MobileHoyProps = {
   planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[];
   yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   events: AgendaEvent[];
+  discardedEvents: AgendaEvent[];
   morningEvents: AgendaEvent[];
   middayEvents: AgendaEvent[];
   nightEvents: AgendaEvent[];
@@ -872,16 +889,17 @@ type MobileHoyProps = {
     countSteps: number[] | null;
     currentValue: number;
     done: boolean;
+    status: "pending" | "done" | "missed" | "skipped";
     weeklyTarget: number | null;
     weekCount: number;
     weekStreak: number;
     streak: number;
+    protectors: number;
     week: { done: boolean; scheduled: boolean }[];
   }[];
   habitsDoneToday: number;
   vicios: { id: string; name: string }[];
-  viciosCounts: Map<string, number>;
-  vicioStatsById: Map<string, VicioStats>;
+  vicioStatsById: Map<string, StreakResult & { status: "pending" | "done" | "missed" }>;
   secondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   pendingSecondaryIds: string[];
   hoyActions: { focus: DayActions["focus"]; others: DayActions["others"] };
@@ -895,9 +913,6 @@ type MobileHoyProps = {
   orphanBlocks: OrphanPlanBlock[];
   planDayEvents: ResolvedEvent[];
   planPeopleAll: { id: string; name: string }[];
-  householdPeople: { id: string; name: string }[];
-  householdBlocksByPerson: Record<string, ResolvedBlock[]>;
-  householdCheckByBlockId: Map<string, { status: string; note: string | null }>;
 };
 
 function MobileHoy({
@@ -915,6 +930,7 @@ function MobileHoy({
   planPending,
   yesterdaySecondaryGroups,
   events,
+  discardedEvents,
   morningEvents,
   middayEvents,
   nightEvents,
@@ -926,7 +942,6 @@ function MobileHoy({
   habitsView,
   habitsDoneToday,
   vicios,
-  viciosCounts,
   vicioStatsById,
   secondaryGroups,
   pendingSecondaryIds,
@@ -941,9 +956,6 @@ function MobileHoy({
   orphanBlocks,
   planDayEvents,
   planPeopleAll,
-  householdPeople,
-  householdBlocksByPerson,
-  householdCheckByBlockId,
 }: MobileHoyProps) {
   const isFuture = date > today;
   return (
@@ -1019,7 +1031,7 @@ function MobileHoy({
                 <ListCard tone="surface-2">
                   <span className="shrink-0 text-[11px] tabular-nums text-ink-dim">{fmtDayShort(b.date)}</span>
                   <span className="shrink-0 text-[15px]">{kind.icon}</span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{b.text}</span>
+                  <span className="min-w-0 flex-1 line-clamp-2 break-words text-[14px] text-ink">{b.text}</span>
                   <PlanCheckButton
                     date={b.date}
                     blockId={b.blockId}
@@ -1028,14 +1040,14 @@ function MobileHoy({
                   >
                     ✓
                   </PlanCheckButton>
-                  <PlanSkipButton
+                  <PlanMissedButton
                     date={b.date}
                     blockId={b.blockId}
-                    isSkipped={false}
+                    isMissed={false}
                     className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
                   >
                     ✗
-                  </PlanSkipButton>
+                  </PlanMissedButton>
                 </ListCard>
                 {b.kind === "secundarios" && (
                   <PastSecondaryDropdown groups={yesterdaySecondaryGroups} date={b.date} blockId={b.blockId} className="ml-2" />
@@ -1050,13 +1062,6 @@ function MobileHoy({
       <SecondaryCard groups={secondaryGroups} pendingActivityIds={pendingSecondaryIds} date={date} />
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
-      <HouseholdPlanSection
-        people={householdPeople}
-        blocksByPerson={householdBlocksByPerson}
-        checkByBlockId={householdCheckByBlockId}
-        date={date}
-        disabled={isFuture}
-      />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 
@@ -1126,6 +1131,21 @@ function MobileHoy({
         </div>
       </details>
 
+      {discardedEvents.length > 0 && (
+        <details className="overflow-hidden rounded-ui-lg border border-line bg-surface">
+          <summary className="flex cursor-pointer items-center gap-2.5 px-3.5 py-2.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+              Descartadas ({discardedEvents.length})
+            </span>
+          </summary>
+          <div className="flex flex-col gap-1.5 px-3.5 pb-3">
+            {discardedEvents.map((ev) => (
+              <MobileDayRow key={ev.key} ev={ev} date={date} secondaryGroups={secondaryGroups} readOnly={isFuture} />
+            ))}
+          </div>
+        </details>
+      )}
+
       <ActionsCard
         hoy={{ date: today, ...hoyActions }}
         manana={{ date: tomorrow, ...mananaActions }}
@@ -1143,26 +1163,20 @@ function MobileHoy({
         <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">Vicios</div>
         {vicios.length === 0 ? (
           <p className="text-[13px] text-ink-muted">
-            Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Recurrente&quot;, con contador
-            en vez de un simple hecho/no hecho).
+            Sin nada por acá todavía — agregá uno abajo (queda como hábito &quot;Vicio (sí/no diario)&quot;:
+            ✓ día limpio, ✗ recaída).
           </p>
         ) : (
           <div className="flex flex-col gap-1.5">
             {vicios.map((v) => (
-              <MobileVicioRow
-                key={v.id}
-                v={v}
-                count={viciosCounts.get(v.id) ?? 0}
-                stats={vicioStatsById.get(v.id) ?? null}
-                date={date}
-              />
+              <VicioRow key={v.id} id={v.id} name={v.name} date={date} stats={vicioStatsById.get(v.id) ?? null} variant="mobile" />
             ))}
           </div>
         )}
         <QuickCapture
           action={createActivity}
           name="name"
-          placeholder="Nuevo vicio a contar…"
+          placeholder="Nuevo vicio…"
           hidden={{ frequency: "recurrente" }}
           submitLabel="+"
           className="rounded-ui-lg border border-line bg-surface-sunken"
@@ -1207,43 +1221,3 @@ function MobileHoy({
   );
 }
 
-function MobileVicioRow({
-  v,
-  count,
-  stats,
-  date,
-}: {
-  v: { id: string; name: string };
-  count: number;
-  stats: VicioStats | null;
-  date: string;
-}) {
-  return (
-    <ListCard>
-      <div className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] text-ink">{v.name}</span>
-        <span className="block truncate text-[10.5px] text-ink-dim">
-          {stats?.lastDate
-            ? `${stats.daysSinceLast} día${stats.daysSinceLast === 1 ? "" : "s"} sin · mejor racha ${stats.bestStreak}`
-            : "sin registros todavía"}
-        </span>
-      </div>
-      <SafeActionButton
-        action={decrementLog}
-        fields={{ activityId: v.id, date }}
-        disabled={count === 0}
-        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim disabled:opacity-30"
-      >
-        −
-      </SafeActionButton>
-      <span className="w-6 shrink-0 text-center text-[15px] font-semibold tabular-nums text-ink">{count}</span>
-      <SafeActionButton
-        action={incrementLog}
-        fields={{ activityId: v.id, date }}
-        className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[14px] text-ink-dim"
-      >
-        +
-      </SafeActionButton>
-    </ListCard>
-  );
-}

@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast, type ToastInput } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBusyGuard } from "./busy-guard";
 import { showReminder } from "./reminder-bus";
 import {
@@ -17,7 +18,7 @@ import {
 // pero el recordatorio es un efecto global que no depende de qué pantalla
 // hizo el toggle (árbol, tarjetas, móvil). `fields.date` ya viaja en TODO
 // toggleLogToday/adjustCounter, así que siempre está disponible acá.
-function maybeShowReminder(result: unknown, fields: Record<string, string>) {
+export function maybeShowReminder(result: unknown, fields: Record<string, string>) {
   if (!result || typeof result !== "object" || !("reminder" in result)) return;
   const r = result as { reminder: { targetActivityId: string; text: string } | null };
   if (r.reminder && fields.date) {
@@ -37,7 +38,7 @@ function isStaleServerActionError(err: unknown): boolean {
   return err instanceof Error && /Failed to find Server Action/i.test(err.message);
 }
 
-function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) => void }) {
+export function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) => void }) {
   if (!result || typeof result !== "object") return;
   if ("toastMessage" in result) {
     const r = result as { done: boolean; toastMessage: string | null };
@@ -73,12 +74,19 @@ function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) => void
 // refresca la página y, si se pasó `onResult`, entrega lo que devolvió la
 // action (ej. para decidir un toast de felicitación); si no, usa
 // `defaultOnResult`. Error: toast rojo con el mensaje, sin romper nada más.
+//
+// `confirm` (opcional, solo /dashboard/persona/[id]): si está presente, el
+// click abre un ConfirmDialog con ese título en vez de ejecutar la action
+// de una — solo al confirmar corre el mismo cuerpo de siempre. Sin este
+// prop (como en "Tu día") el comportamiento es idéntico al de antes.
 export function SafeActionButton({
   action,
   fields,
   className,
   disabled,
   onResult,
+  ariaLabel,
+  confirm,
   children,
 }: {
   action: (formData: FormData) => Promise<unknown> | void;
@@ -86,14 +94,17 @@ export function SafeActionButton({
   className?: string;
   disabled?: boolean;
   onResult?: (result: unknown) => void;
+  ariaLabel?: string;
+  confirm?: { title: ReactNode };
   children: ReactNode;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   useBusyGuard(pending);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  function handleClick() {
+  function runAction() {
     startTransition(async () => {
       try {
         const fd = new FormData();
@@ -114,9 +125,33 @@ export function SafeActionButton({
     });
   }
 
+  function handleClick() {
+    if (confirm) {
+      setConfirmOpen(true);
+      return;
+    }
+    runAction();
+  }
+
   return (
-    <button type="button" onClick={handleClick} disabled={disabled || pending} className={className}>
-      {children}
-    </button>
+    <>
+      <button type="button" onClick={handleClick} disabled={disabled || pending} className={className} aria-label={ariaLabel}>
+        {children}
+      </button>
+      {confirm && (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={confirm.title}
+          confirmLabel="Confirmar"
+          cancelLabel="Cancelar"
+          tone="neutral"
+          action={() => {
+            setConfirmOpen(false);
+            runAction();
+          }}
+        />
+      )}
+    </>
   );
 }

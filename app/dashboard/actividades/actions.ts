@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, lt, ne } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
-import { tasks } from "@/lib/db/schema/trabajo";
+import { tasks, taskTodaySkips } from "@/lib/db/schema/trabajo";
 import { todayISO } from "@/lib/date/bogota";
 import { withOriginalDateNote } from "@/lib/trabajo/reschedule";
 
@@ -158,6 +158,34 @@ export async function toggleTaskStatus(formData: FormData) {
   revalidatePath("/dashboard/plan");
   revalidatePath("/dashboard/trabajo");
   revalidatePath("/dashboard/trabajo/tareas");
+}
+
+// "Hoy no" (⏭) de una tarea desde el dashboard — neutral y de un solo día:
+// nunca toca tasks.status, así que la tarea sigue existiendo igual y
+// puede volver a aparecer otro día (ej. si sigue vencida). Tocar el botón
+// activo de nuevo borra la fila y la tarea vuelve a "Tu día". No hay
+// "missed" para tareas — solo esto o tasks.status='completada'.
+export async function toggleTaskSkipToday(formData: FormData): Promise<{ skipped: boolean }> {
+  const userId = await requireUserId();
+  const taskId = String(formData.get("taskId") || "");
+  const date = String(formData.get("date") || "");
+  if (!taskId || !date) throw new Error("Faltan datos");
+
+  const [existing] = await db
+    .select({ id: taskTodaySkips.id })
+    .from(taskTodaySkips)
+    .where(and(eq(taskTodaySkips.taskId, taskId), eq(taskTodaySkips.userId, userId), eq(taskTodaySkips.date, date)));
+
+  if (existing) {
+    await db.delete(taskTodaySkips).where(eq(taskTodaySkips.id, existing.id));
+  } else {
+    await db.insert(taskTodaySkips).values({ userId, taskId, date });
+  }
+
+  revalidatePath("/dashboard/actividades");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/agenda");
+  return { skipped: !existing };
 }
 
 export async function archiveTask(formData: FormData) {

@@ -72,6 +72,34 @@ export const tasks = pgTable(
   }),
 );
 
+// "Hoy no" (⏭) de una tarea desde el dashboard — neutral y de un solo día:
+// no toca tasks.status, así que la tarea sigue existiendo igual y puede
+// volver a aparecer otro día (ej. si sigue vencida). Tocar el botón activo
+// de nuevo borra la fila y la tarea vuelve a "Tu día".
+export const taskTodaySkips = pgTable(
+  "task_today_skips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => ({
+    userDateIdx: index("task_today_skips_user_date_idx").on(t.userId, t.date),
+    taskDateUnique: uniqueIndex("task_today_skips_task_date_unique").on(
+      t.taskId,
+      t.date,
+    ),
+  }),
+);
+
 // "Foco del día" — compartida conceptualmente por Trabajo (list_type='trabajo')
 // y, en el original, por Actividades (hoy/extra). Por ahora solo apunta a
 // tasks; cuando se migre Citas, taskType podrá distinguir una referencia a

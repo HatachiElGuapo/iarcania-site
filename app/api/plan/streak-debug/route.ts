@@ -5,7 +5,8 @@ import { db } from "@/lib/db/client";
 import { planChecks } from "@/lib/db/schema/plan";
 import { findPlanPersonForUser, loadPlanContextById, toPlanData } from "@/lib/plan/load";
 import { resolvePlan } from "@/lib/plan/resolve";
-import { excludeTodayInProgress, simulateStreak } from "@/lib/plan/streak-pure";
+import { deriveDayStates, excludeTodayInProgress } from "@/lib/plan/streak-pure";
+import { simulateStreak } from "@/lib/streak/shared";
 import { todayISO } from "@/lib/date/bogota";
 
 export const dynamic = "force-dynamic";
@@ -54,11 +55,11 @@ export async function GET() {
         lte(planChecks.date, today),
       ),
     );
-  const doneSet = new Set(checks.filter((c) => c.status === "done").map((c) => `${c.date}:${c.blockId}`));
+  const statusByKey = new Map(checks.map((c) => [`${c.date}:${c.blockId}`, c.status as "done" | "missed" | "skipped"]));
 
   const days = resolved.map((day) => {
     const minimums = (day.blocksByPerson[planPerson.personId] ?? []).filter((b) => b.isMinimum);
-    const doneCount = minimums.filter((b) => doneSet.has(`${day.date}:${b.blockId}`)).length;
+    const doneCount = minimums.filter((b) => statusByKey.get(`${day.date}:${b.blockId}`) === "done").length;
     return {
       date: day.date,
       minimumBlocks: minimums.map((b) => ({ blockId: b.blockId, text: b.text })),
@@ -68,12 +69,8 @@ export async function GET() {
     };
   });
 
-  const dayCompletions = excludeTodayInProgress(
-    days.map((d) => ({ hasMinimums: d.totalMinimums > 0, allDone: d.allDone })),
-    today,
-    today,
-  );
-  const streakResult = simulateStreak(dayCompletions);
+  const states = excludeTodayInProgress(deriveDayStates(resolved, planPerson.personId, statusByKey), today, today);
+  const streakResult = simulateStreak(states);
 
   return NextResponse.json({
     personId: planPerson.personId,

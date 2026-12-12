@@ -65,9 +65,8 @@ export async function getActivityLog(activityId: string, date: string) {
 
 // Guarda cantidad/nota del log de HOY — si no hay log todavía (el hábito
 // no estaba marcado), lo crea (equivale a marcarlo hecho). Si ya hay uno,
-// lo actualiza en vez de sumar otro — a diferencia de incrementLog (para
-// "recurrentes", donde cada click SÍ es una ocurrencia nueva), acá es un
-// solo valor por día que se corrige, no se acumula.
+// lo actualiza en vez de sumar otro: un solo valor por día que se
+// corrige, no se acumula.
 export async function updateActivityLog(formData: FormData) {
   const userId = await requireUserId();
   const activityId = String(formData.get("activityId") || "");
@@ -387,14 +386,16 @@ export async function toggleLogToday(formData: FormData): Promise<{
     .where(and(eq(activities.id, activityId), eq(activities.userId, userId)));
 
   const [existing] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
   // Para un hábito contador, "hecho" depende de llegar a la meta, no de la
   // mera existencia del log (puede haber un log con valor parcial, todavía
   // no hecho) — marcar a mano siempre alterna el estado REAL, nunca solo la
-  // existencia de la fila.
-  const wasDone = isCounterDone(existing?.value, activity?.targetValue);
+  // existencia de la fila. Una fila missed/skipped nunca es "hecho", sin
+  // importar su value — tocar ✓ sobre ella la convierte a done, no la
+  // borra (ver docs/2026-12-10-estados-actividad.md).
+  const wasDone = existing?.status === "done" && isCounterDone(existing.value, activity?.targetValue);
   const done = !wasDone;
 
   const isPrincipal = activity?.frequency === "diaria";
@@ -433,23 +434,29 @@ export async function toggleLogToday(formData: FormData): Promise<{
       );
     // diasSemana (ver lib/habits/schedule.ts): un hábito que no aplica hoy
     // no cuenta para "día cumplido" — como si no existiera ese día.
-    const dailyHabits = dailyHabitsRaw.filter((h) => isScheduledOnDate(h.diasSemana, date));
-    if (dailyHabits.length > 0) {
-      const targetById = new Map(dailyHabits.map((h) => [h.id, h.targetValue]));
+    const scheduledHabits = dailyHabitsRaw.filter((h) => isScheduledOnDate(h.diasSemana, date));
+    if (scheduledHabits.length > 0) {
+      const targetById = new Map(scheduledHabits.map((h) => [h.id, h.targetValue]));
       const todayLogs = await db
-        .select({ activityId: activityLogs.activityId, value: activityLogs.value })
+        .select({ activityId: activityLogs.activityId, value: activityLogs.value, status: activityLogs.status })
         .from(activityLogs)
         .where(
           and(
             eq(activityLogs.userId, userId),
             eq(activityLogs.date, date),
-            inArray(activityLogs.activityId, dailyHabits.map((h) => h.id)),
+            inArray(activityLogs.activityId, scheduledHabits.map((h) => h.id)),
           ),
         );
+      // Salteado hoy = neutral, sale del conteo igual que un día no
+      // programado (ver docs/2026-12-10-estados-actividad.md).
+      const skippedIds = new Set(todayLogs.filter((l) => l.status === "skipped").map((l) => l.activityId));
+      const dailyHabits = scheduledHabits.filter((h) => !skippedIds.has(h.id));
       const doneIds = new Set(
-        todayLogs.filter((l) => isCounterDone(l.value, targetById.get(l.activityId))).map((l) => l.activityId),
+        todayLogs
+          .filter((l) => l.status === "done" && isCounterDone(l.value, targetById.get(l.activityId)))
+          .map((l) => l.activityId),
       );
-      allPrincipalDone = doneIds.size === dailyHabits.length;
+      allPrincipalDone = dailyHabits.length > 0 && dailyHabits.every((h) => doneIds.has(h.id));
     }
   }
 
@@ -469,57 +476,47 @@ export async function toggleLogToday(formData: FormData): Promise<{
   return { done, toastMessage, reminder: cascade.reminder };
 }
 
-// Wrapper de toggleLogToday para <form action> plano (ej. hábitos
-// "trabajo"/sin contador en app/dashboard/habitos/page.tsx): un <form
-// action> nativo exige `(formData) => void | Promise<void>`, pero
-// toggleLogToday devuelve el resultado tipado que necesita SafeActionButton
-// (toast, recordatorio). Vive ACÁ (archivo "use server") para que sea una
-// Server Action real — un adaptador armado inline en el Server Component
-// que renderiza el <form> no lo es, y React revienta al intentar
-// serializarlo para el cliente ("Functions cannot be passed directly to
-// Client Components").
-export async function toggleLogTodayVoid(formData: FormData): Promise<void> {
-  await toggleLogToday(formData);
-}
-
-// Contador (para "vicios" u otros hábitos frequency='recurrente'): cada
-// click suma una fila nueva — el conteo del día es la cantidad de filas,
-// no un booleano. decrementLog quita la última en vez de todo el día, para
-// poder corregir un +1 de más sin perder el resto.
-export async function incrementLog(formData: FormData) {
+// Marca la ocurrencia de HOY de este hábito como "no lo hice" (missed)
+// — independiente de applyHabitToggle a propósito: a diferencia de
+// marcar hecho, esto NO cascada a padres ni al bloque de Plan que lo
+// enlaza (decisión de alcance, ver docs/2026-12-10-estados-actividad.md).
+// Sin "saltado" (⏭) a propósito — hábitos/vicios/bloques de Plan solo
+// tienen ✓/✗, el ❄️ gratis y los protectores ya cubren los días malos
+// (⏭ queda exclusivo de tareas, vía toggleTaskSkipToday). Tocar de nuevo
+// el estado activo la vuelve a 'pending' (borra la fila). Si había
+// progreso parcial de un contador, se conserva en `value` — solo cambia
+// `status`.
+export async function markHabitOccurrence(formData: FormData): Promise<{ status: "pending" | "missed" }> {
   const userId = await requireUserId();
   const activityId = String(formData.get("activityId") || "");
   const date = String(formData.get("date") || "");
-  if (!activityId || !date) throw new Error("Faltan datos");
+  const requested = String(formData.get("status") || "");
+  if (!activityId || !date || requested !== "missed") throw new Error("Faltan datos");
   assertNotFutureDate(date);
 
-  await db.insert(activityLogs).values({ userId, activityId, date });
-
-  revalidateAll();
-}
-
-export async function decrementLog(formData: FormData) {
-  const userId = await requireUserId();
-  const activityId = String(formData.get("activityId") || "");
-  const date = String(formData.get("date") || "");
-  if (!activityId || !date) throw new Error("Faltan datos");
-  assertNotFutureDate(date);
-
-  const [last] = await db
-    .select({ id: activityLogs.id })
+  const [existing] = await db
+    .select({ id: activityLogs.id, status: activityLogs.status })
     .from(activityLogs)
-    .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)))
-    .orderBy(desc(activityLogs.createdAt))
-    .limit(1);
-  if (last) await db.delete(activityLogs).where(eq(activityLogs.id, last.id));
+    .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
 
+  if (existing?.status === requested) {
+    await db.delete(activityLogs).where(eq(activityLogs.id, existing.id));
+    revalidateAll();
+    return { status: "pending" };
+  }
+
+  if (existing) {
+    await db.update(activityLogs).set({ status: requested }).where(eq(activityLogs.id, existing.id));
+  } else {
+    await db.insert(activityLogs).values({ userId, activityId, date, value: 0, status: requested });
+  }
   revalidateAll();
+  return { status: requested };
 }
 
-// Botones +100/+200/−100 de un hábito con meta ("1000 saltos"): un solo log
-// por día que se corrige en el acto (no una fila por click, a diferencia de
-// incrementLog/decrementLog de arriba, que son para "recurrentes"). Si el
-// nuevo valor cruza la meta hacia arriba o hacia abajo, pasa por
+// Botones +100/+200/−100 de un hábito con meta ("1000 saltos"): un solo
+// log por día que se corrige en el acto. Si el nuevo valor cruza la meta
+// hacia arriba o hacia abajo, pasa por
 // applyHabitToggle para que la cascada (padre/bloque, felicitación) se
 // dispare igual que con el checkbox — después se reescribe `value` con el
 // total real (puede pasarse de la meta, eso es válido), porque
@@ -542,13 +539,17 @@ export async function adjustCounter(input: { activityId: string; date: string; d
   if (!activity) throw new Error("Hábito no encontrado");
 
   const [existing] = await db
-    .select({ value: activityLogs.value })
+    .select({ value: activityLogs.value, status: activityLogs.status })
     .from(activityLogs)
     .where(and(eq(activityLogs.activityId, activityId), eq(activityLogs.userId, userId), eq(activityLogs.date, date)));
 
   const current = existing?.value ?? 0;
   const value = Math.max(0, current + delta);
-  const wasDone = isCounterDone(current, activity.targetValue);
+  // Una fila missed/skipped nunca cuenta como "ya hecho", aunque su value
+  // ya hubiera llegado a la meta antes de marcarla — necesitamos que
+  // cruce explícitamente a done para que pase por applyHabitToggle y le
+  // corrija el status (ver docs/2026-12-10-estados-actividad.md).
+  const wasDone = existing?.status === "done" && isCounterDone(current, activity.targetValue);
   const nowDone = isCounterDone(value, activity.targetValue);
 
   if (nowDone === wasDone) {

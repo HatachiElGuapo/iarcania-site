@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 
 // 5b — Confirmación destructiva. El botón peligroso NUNCA es sólido: borde y
@@ -10,11 +10,24 @@ import { cx } from "./cx";
 // `altAction` (opcional) agrega un tercer camino en el medio — una salida no
 // destructiva, p. ej. "Marcar inactivo" en vez de borrar. Es su propio
 // <form action>; al usarlo se cierra el diálogo.
+//
+// `open`/`onOpenChange` (opcionales) habilitan modo controlado: el llamador
+// decide cuándo se abre, sin pasar por el click de `trigger` (que en ese
+// caso puede omitirse) — usado por occurrence-controls.tsx/SafeActionButton
+// para confirmar antes de ejecutar una acción que ya se disparó por otro
+// camino (un botón ✓/✗ que no es, en sí, el trigger del diálogo).
+// `tone` ("danger" default, como siempre) cambia el estilo del botón de
+// confirmar: "neutral" para confirmaciones que no son destructivas (ver
+// /dashboard/persona/[id], "¿Seguro que quieres marcar esto…").
 export function ConfirmDialog({
   trigger,
+  open: openProp,
+  onOpenChange,
   title,
   body,
   confirmLabel = "Eliminar",
+  cancelLabel = "Conservar",
+  tone = "danger",
   action,
   hidden,
   altAction,
@@ -22,10 +35,14 @@ export function ConfirmDialog({
   altHidden,
   className,
 }: {
-  trigger: ReactNode; // JSX del disparador
+  trigger?: ReactNode; // JSX del disparador — opcional en modo controlado
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   title: ReactNode;
   body?: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "danger" | "neutral";
   action: (formData: FormData) => void | Promise<void>; // Server Action
   hidden?: Record<string, string>;
   altAction?: (formData: FormData) => void | Promise<void>; // Server Action no destructiva
@@ -33,7 +50,15 @@ export function ConfirmDialog({
   altHidden?: Record<string, string>;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = useCallback(
+    (v: boolean) => {
+      onOpenChange?.(v);
+      if (openProp === undefined) setInternalOpen(v);
+    },
+    [onOpenChange, openProp],
+  );
   const keepRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -44,13 +69,15 @@ export function ConfirmDialog({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, setOpen]);
 
   return (
     <>
-      <span className="contents" onClick={() => setOpen(true)}>
-        {trigger}
-      </span>
+      {trigger && (
+        <span className="contents" onClick={() => setOpen(true)}>
+          {trigger}
+        </span>
+      )}
       {open && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4"
@@ -78,7 +105,12 @@ export function ConfirmDialog({
                   ))}
                 <button
                   type="submit"
-                  className="focus-ring rounded-ui border border-danger/30 bg-danger/10 px-3 py-1.5 text-meta font-medium text-danger transition-colors duration-120 hover:border-danger/50"
+                  className={cx(
+                    "focus-ring rounded-ui border px-3 py-1.5 text-meta font-medium transition-colors duration-120",
+                    tone === "neutral"
+                      ? "border-accent/40 bg-accent-soft text-ink hover:border-accent/60"
+                      : "border-danger/30 bg-danger/10 text-danger hover:border-danger/50",
+                  )}
                 >
                   {confirmLabel}
                 </button>
@@ -103,9 +135,9 @@ export function ConfirmDialog({
                 onClick={() => setOpen(false)}
                 className="focus-ring rounded-ui border border-line px-3 py-1.5 text-meta text-ink-muted"
               >
-                Conservar
+                {cancelLabel}
               </button>
-              <span className="ml-auto text-[10.5px] text-ink-dim">Esc = conservar</span>
+              <span className="ml-auto text-[10.5px] text-ink-dim">Esc = {cancelLabel.toLowerCase()}</span>
             </div>
           </div>
         </div>

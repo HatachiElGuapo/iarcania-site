@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -28,6 +28,7 @@ import { useToast } from "@/components/ui/toast";
 import { SafeActionButton } from "../safe-action-button";
 import { useBusyGuard } from "../busy-guard";
 import { toggleLogToday } from "../habitos/actions";
+import { useHabitOccurrenceControls, OccurrenceButtons } from "../occurrence-controls";
 import { reorderHabitNode, moveHabitNodeToParent, moveHabitNodeToTopLevel } from "./actions";
 import { HabitNodeMenu } from "./habit-node-menu";
 import { CounterControls } from "./counter-controls";
@@ -158,7 +159,9 @@ function cascadeDoneLocal(nodes: HabitNode[], targetId: string, done: boolean): 
         const res = walk(n.children);
         if (res.found) {
           found = true;
-          const allChildrenDone = res.list.every((c) => c.done);
+          // skipped sale del conteo, igual que en lib/plan/sub-habits.ts.
+          const relevant = res.list.filter((c) => c.status !== "skipped");
+          const allChildrenDone = relevant.length > 0 && relevant.every((c) => c.done);
           return { ...n, children: res.list, done: done ? n.done || allChildrenDone : allChildrenDone };
         }
       }
@@ -212,6 +215,7 @@ function HabitRow({
   onCounterChanged,
   collapsed,
   onToggleCollapse,
+  confirmPersonName,
 }: {
   item: FlatItem;
   date: string;
@@ -221,12 +225,30 @@ function HabitRow({
   onCounterChanged: (activityId: string, value: number, done: boolean, toastMessage: string | null) => void;
   collapsed: boolean;
   onToggleCollapse: (activityId: string) => void;
+  confirmPersonName?: string;
 }) {
   const { node, depth } = item;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
   });
   const toast = useToast();
+  // Solo para ✗ (sin ⏭ a propósito — hábitos solo tienen ✓/✗, el ❄️
+  // gratis y los protectores cubren los días malos) — el ✓ sigue por
+  // SafeActionButton+cascadeDoneLocal (abajo) porque ESE sí cascada a
+  // descendientes/ancestros, igual que el servidor. Marcar ✗ en un hijo
+  // es a propósito independiente: no afecta a su padre ni a sus
+  // hermanos (ver docs/2026-12-10-estados-actividad.md) — por eso no
+  // necesita la misma cascada local.
+  const {
+    status: nodeStatus,
+    pending: markPending,
+    tapMissed,
+    canMissed,
+    confirmDialog,
+  } = useHabitOccurrenceControls(node.activityId, date, node.status, confirmPersonName);
+  const confirm = confirmPersonName
+    ? { title: `¿Seguro que quieres marcar esto en el plan de ${confirmPersonName}?` }
+    : undefined;
 
   function onHabitResult(result: unknown) {
     if (!result || typeof result !== "object") return;
@@ -244,6 +266,7 @@ function HabitRow({
   }
 
   return (
+    <>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
@@ -282,6 +305,7 @@ function HabitRow({
                 action={toggleLogToday}
                 fields={{ activityId: node.activityId, date }}
                 onResult={onHabitResult}
+                confirm={confirm}
                 className={`focus-ring flex h-5 w-5 shrink-0 items-center justify-center rounded-ui border text-[10px] ${
                   node.done ? "border-accent bg-accent text-white" : "border-line-strong text-transparent"
                 }`}
@@ -289,7 +313,7 @@ function HabitRow({
                 ✓
               </SafeActionButton>
               <HabitIcon icon={node.icon} className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
-              <span className={`min-w-0 flex-1 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
+              <span className={`min-w-0 flex-1 break-words text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
                 {node.name}
                 {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
               </span>
@@ -311,6 +335,7 @@ function HabitRow({
             action={toggleLogToday}
             fields={{ activityId: node.activityId, date }}
             onResult={onHabitResult}
+            confirm={confirm}
             className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-ui py-1 text-left transition-colors duration-120 hover:bg-surface-2"
           >
             <span
@@ -324,7 +349,7 @@ function HabitRow({
             {node.horaSugerida && (
               <span className="shrink-0 text-[10px] tabular-nums text-ink-dim">{node.horaSugerida}</span>
             )}
-            <span className={`min-w-0 truncate text-[12px] ${node.done ? "text-ink-dim line-through" : "text-ink"}`}>
+            <span className={`min-w-0 flex-1 break-words text-[12px] ${node.done || nodeStatus === "missed" ? "text-ink-dim line-through" : nodeStatus === "skipped" ? "text-ink-dim" : "text-ink"}`}>
               {node.name}
               {node.isOptional && <span className="ml-1 text-ink-dim">· secundario</span>}
             </span>
@@ -335,9 +360,12 @@ function HabitRow({
             )}
           </SafeActionButton>
         )}
+        <OccurrenceButtons status={nodeStatus} canMissed={canMissed} onMissed={tapMissed} disabled={markPending} />
         <HabitNodeMenu date={date} blockId={blockId} node={node} depth={(depth + 1) as 1 | 2 | 3} allNodes={allNodes} />
       </div>
     </div>
+    {confirmDialog}
+    </>
   );
 }
 
@@ -356,7 +384,23 @@ function RootDropZone({ active }: { active: boolean }) {
   );
 }
 
-export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; blockId: string; subHabits: HabitNode[] }) {
+export function HabitTreeDnd({
+  date,
+  blockId,
+  subHabits,
+  confirmPersonName,
+}: {
+  date: string;
+  blockId: string;
+  subHabits: HabitNode[];
+  confirmPersonName?: string;
+}) {
+  // Id estable para DndContext (useId, no el contador interno de dnd-kit)
+  // — con varios HabitTreeDnd montados en la misma página (uno por
+  // bloque), el contador autogenerado no coincide entre el render de
+  // servidor y el de cliente y React tira error de hidratación
+  // ("DndDescribedBy-1" vs "-2").
+  const dndId = useId();
   const router = useRouter();
   const toast = useToast();
   const [tree, setTree] = useState(subHabits);
@@ -591,6 +635,7 @@ export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; block
 
   return (
     <DndContext
+      id={dndId}
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}
@@ -610,6 +655,7 @@ export function HabitTreeDnd({ date, blockId, subHabits }: { date: string; block
               onCounterChanged={onCounterChanged}
               collapsed={collapsedIds.has(item.id)}
               onToggleCollapse={toggleCollapse}
+              confirmPersonName={confirmPersonName}
             />
           ))}
         </div>

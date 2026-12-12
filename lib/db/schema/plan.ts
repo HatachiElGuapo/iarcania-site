@@ -349,6 +349,6 @@ export const planChecks = pgTable(
     pk: primaryKey({ columns: [t.date, t.blockId] }),
     planDateIdx: index("plan_checks_plan_date_idx").on(t.planId, t.date),
     personDateIdx: index("plan_checks_person_date_idx").on(t.personId, t.date),
-    statusCheck: check("plan_checks_status_chk", sql`${t.status} IN ('done','skipped')`),
+    statusCheck: check("plan_checks_status_chk", sql`${t.status} IN ('done','missed','skipped')`),
   }),
 );
