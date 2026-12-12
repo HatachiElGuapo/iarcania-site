@@ -5,6 +5,7 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { prospectVisits, dailyIncome, prospectSettings } from "@/lib/db/schema/prospeccion";
+import { addDaysISO } from "@/lib/date/bogota";
 
 async function requireUserId() {
   const session = await auth();
@@ -198,6 +199,93 @@ export async function countTotalNo(userId: string) {
     .from(prospectVisits)
     .where(and(eq(prospectVisits.userId, userId), eq(prospectVisits.resultado, "no")));
   return rows.length;
+}
+
+// Guarda/crea un renglón del modo "Pasar del papel" — llamado directo
+// (no por <form>) desde PapelGrid en cada blur/click, con el estado
+// COMPLETO del renglón (no parches): sin `id`, inserta y devuelve el id
+// nuevo para que el cliente siga editando ese mismo renglón; con `id`,
+// actualiza. Sin revalidatePath a propósito — PapelGrid mantiene su
+// propio estado local mientras se edita, no necesita que el server
+// refresque la pantalla a cada tecla/clic (ver comentario en PapelGrid).
+export type VisitRowInput = {
+  id?: string;
+  date: string;
+  zona: string | null;
+  negocio: string;
+  direccionDueno: string | null;
+  hable: boolean;
+  preguntoMolestia: boolean;
+  ofreciServicio: boolean;
+  resultado: "si" | "seg" | "no" | null;
+  auditoria: boolean;
+  proximoPaso: string | null;
+  proximoPasoFecha: string | null;
+};
+
+export async function saveVisitRow(input: VisitRowInput): Promise<{ id: string }> {
+  const userId = await requireUserId();
+  const { id, ...rest } = input;
+  if (!rest.date || !rest.negocio.trim()) throw new Error("Faltan datos");
+
+  if (id) {
+    await db.update(prospectVisits).set(rest).where(and(eq(prospectVisits.id, id), eq(prospectVisits.userId, userId)));
+    return { id };
+  }
+  const [row] = await db.insert(prospectVisits).values({ userId, ...rest }).returning({ id: prospectVisits.id });
+  return { id: row.id };
+}
+
+export async function deleteVisitById(id: string): Promise<void> {
+  const userId = await requireUserId();
+  await db.delete(prospectVisits).where(and(eq(prospectVisits.id, id), eq(prospectVisits.userId, userId)));
+}
+
+// Aplica una zona a TODOS los renglones de un día — "zona del día" en el
+// modo "Pasar del papel" es un concepto de pantalla, no una columna
+// nueva: sobrescribe prospect_visits.zona de cada renglón de esa fecha.
+export async function setDayZona(date: string, zona: string | null): Promise<void> {
+  const userId = await requireUserId();
+  await db
+    .update(prospectVisits)
+    .set({ zona })
+    .where(and(eq(prospectVisits.userId, userId), eq(prospectVisits.date, date)));
+}
+
+export async function saveDailyIncomePlain(date: string, monto: number, origen: string | null): Promise<void> {
+  const userId = await requireUserId();
+  if (!date || !Number.isFinite(monto) || monto < 0) throw new Error("Datos inválidos");
+  await db
+    .insert(dailyIncome)
+    .values({ userId, date, monto, origen })
+    .onConflictDoUpdate({ target: [dailyIncome.userId, dailyIncome.date], set: { monto, origen } });
+}
+
+// Todo lo que necesita PapelGridModal para abrirse desde el sub-hábito
+// del Plan (habit-tree-dnd.tsx) o la tarjeta de Tu día — un solo viaje en
+// vez de enhebrar settings/visitas/ingreso como props por componentes que
+// no tienen nada que ver con Prospección.
+export async function getPapelGridBundle(date: string) {
+  const userId = await requireUserId();
+  const yesterday = addDaysISO(date, -1);
+  const [visits, income, settings, totalNoAll, yesterdayVisits] = await Promise.all([
+    getVisitsForDate(userId, date),
+    getIncomeForDate(userId, date),
+    getProspectSettings(userId),
+    countTotalNo(userId),
+    getVisitsForDate(userId, yesterday),
+  ]);
+  const totalNoBeforeToday = totalNoAll - visits.filter((v) => v.resultado === "no").length;
+  const yesterdayVisitados = yesterdayVisits.filter((v) => v.hable).length;
+  return {
+    visits,
+    income,
+    totalNoBeforeToday,
+    yesterdayVisitados,
+    metaDiaria: settings.metaDiaria,
+    premios: [...settings.premios].sort((a, b) => a - b),
+    minimoIngreso: settings.minimoIngreso,
+  };
 }
 
 // "Seg" con próximo paso vencido (<= hoy) — para Pendientes del dashboard

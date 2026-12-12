@@ -1,0 +1,2 @@
+ALTER TABLE "activities" ADD COLUMN "special_action" text;--> statement-breakpoint
+ALTER TABLE "activities" ADD CONSTRAINT "activities_special_action_chk" CHECK ("activities"."special_action" IS NULL OR "activities"."special_action" IN ('prospeccion_papel'));

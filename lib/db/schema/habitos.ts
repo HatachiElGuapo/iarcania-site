@@ -94,6 +94,13 @@ export const activities = pgTable(
     // lib/habitos/streak.ts): se muestra "x/N esta semana" y la racha es
     // en semanas consecutivas que cumplieron la meta.
     weeklyTarget: smallint("weekly_target"),
+    // Sub-hábito con una pantalla propia en vez del checkbox normal — ej.
+    // "Pasar contactos del día" abre el modo "Pasar del papel" de
+    // Prospección en vez de un simple ✓ (ver habit-tree-dnd.tsx). null =
+    // comportamiento normal. Un solo flag genérico en vez de 30
+    // comportamientos hardcodeados por nombre/id (ver NOTES.md) — el CHECK
+    // se amplía si hace falta otro caso, nunca un campo nuevo por caso.
+    specialAction: text("special_action"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -102,6 +109,10 @@ export const activities = pgTable(
     userIdx: index("activities_user_idx").on(t.userId),
     parentIdx: index("activities_parent_idx").on(t.parentId),
     reminderActivityIdx: index("activities_reminder_activity_idx").on(t.reminderActivityId),
+    specialActionCheck: check(
+      "activities_special_action_chk",
+      sql`${t.specialAction} IS NULL OR ${t.specialAction} IN ('prospeccion_papel')`,
+    ),
     frequencyCheck: check(
       "activities_frequency_chk",
       sql`${t.frequency} IN ('diaria','semanal','mensual','unica','recurrente','trabajo')`,
