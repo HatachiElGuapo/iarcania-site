@@ -140,7 +140,7 @@
 
             try {
                 // Endpoint del Webhook de n8n (Ajusta la URL si usas dominio público o IP externa)
-                const response = await fetch('http://localhost:5678/webhook/prompts-arcania-lead', {
+                const response = await fetch('/webhook/prompts-arcania-lead', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
