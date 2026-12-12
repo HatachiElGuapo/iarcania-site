@@ -33,13 +33,16 @@ function usePlanToast() {
 
 // Checkbox principal de un bloque — ✓ hecho / ✗ saltado, con toast de
 // felicitación/racha. Usado en la grilla de escritorio y en la lista móvil
-// (ver `compact`, que cambia solo el tamaño).
+// (ver `compact`, que cambia solo el tamaño). `onResult` opcional corre
+// DESPUÉS del toast — para que un llamador (ej. PastSecondaryDropdown)
+// pueda reaccionar al cierre del bloque sin perder el toast de racha.
 export function PlanCheckButton({
   date,
   blockId,
   isDone,
   className,
   disabled,
+  onResult: onResultExtra,
   children,
 }: {
   date: string;
@@ -47,9 +50,14 @@ export function PlanCheckButton({
   isDone: boolean;
   className?: string;
   disabled?: boolean;
+  onResult?: (result: SetCheckResult) => void;
   children: React.ReactNode;
 }) {
-  const onResult = usePlanToast();
+  const showToast = usePlanToast();
+  function onResult(result: unknown) {
+    showToast(result);
+    onResultExtra?.(result as SetCheckResult);
+  }
   return (
     <SafeActionButton
       action={setCheck}

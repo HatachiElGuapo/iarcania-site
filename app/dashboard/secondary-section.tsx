@@ -6,6 +6,7 @@ import { SafeActionButton } from "./safe-action-button";
 import { toggleLogToday } from "./habitos/actions";
 import { DeferButton } from "./plan/defer-button";
 import { CompactModalCard } from "./compact-modal-card";
+import { PlanCheckButton } from "./plan/block-check";
 import { CounterControls } from "./plan/counter-controls";
 import type { HabitNode } from "@/lib/plan/sub-habits";
 import { HabitIcon } from "@/lib/icons/habit-icons";
@@ -359,60 +360,104 @@ export function SecondaryCard({
 
 // Desplegable de los secundarios de un día YA PASADO (hoy: los de ayer,
 // debajo de la fila del bloque "Secundarios" en "Plan · sin marcar").
-// Muestra el día completo (Mañana/Tarde/Noche, sin el filtro por hora de
-// fin del bloque que usa el bloque de hoy) para poder marcar uno por uno
-// lo que sí se hizo — ej. Dientes 1 de 3, sin hilo, lectura sí. Todo se
-// guarda con `date` (la fecha de ayer). Sin "Aplazar": no aplica a un día
-// que ya pasó.
+// Mismo shell que SecondaryCard (CompactModalCard: modal centrado en
+// escritorio, hoja a pantalla completa en móvil). Muestra el día completo
+// (Mañana/Tarde/Noche, sin el filtro por hora de fin del bloque que usa el
+// bloque de hoy) para poder marcar uno por uno lo que sí se hizo — ej.
+// Dientes 1 de 3, sin hilo, lectura sí. Todo se guarda con `date` (la
+// fecha de ayer). Sin "Aplazar": no aplica a un día que ya pasó.
+//
+// `blockId` es del bloque "Secundarios" de ESE día — al completar el
+// último (acá adentro, no al abrir con todo ya marcado) se ofrece
+// cerrarlo con el mismo PlanCheckButton que usa el resto del Plan, para
+// no tener que salir a buscar el ✓ del bloque aparte.
 export function PastSecondaryDropdown({
   groups: initialGroups,
   date,
+  blockId,
   className = "",
 }: {
   groups: Record<SecondaryBand, SecondaryEntry[]>;
   date: string;
+  blockId: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState(initialGroups);
+  // Solo se muestra al COMPLETAR el último en este momento (nunca al abrir
+  // con todo ya marcado, ver afterChange) — desmarcar algo lo oculta, para
+  // que si se vuelve a completar más tarde pregunte otra vez.
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     setGroups(initialGroups);
   }, [initialGroups]);
 
+  function afterChange(next: Record<SecondaryBand, SecondaryEntry[]>) {
+    const { total, done } = countTotals(next);
+    setShowConfirm(total > 0 && done === total);
+  }
+
   function onToggled(activityId: string, done: boolean) {
-    setGroups((g) => cascadeDoneInGroups(g, activityId, done));
+    const next = cascadeDoneInGroups(groups, activityId, done);
+    setGroups(next);
+    afterChange(next);
   }
 
   function onCounterChanged(activityId: string, value: number, done: boolean) {
-    setGroups((g) => cascadeDoneInGroups(updateValueInGroups(g, activityId, value), activityId, done));
+    const next = cascadeDoneInGroups(updateValueInGroups(groups, activityId, value), activityId, done);
+    setGroups(next);
+    afterChange(next);
+  }
+
+  function onBlockClosed() {
+    setShowConfirm(false);
+    setOpen(false);
   }
 
   const { total, done } = countTotals(groups);
 
   return (
     <div className={className}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="focus-ring flex min-h-9 items-center gap-1 text-[12px] text-ink-dim hover:text-ink"
+      <CompactModalCard
+        label="Ver secundarios"
+        title="Secundarios de ayer"
+        summary={<span className="tabular-nums">{done}/{total}</span>}
+        open={open}
+        onOpenChange={setOpen}
       >
-        {open ? "▾" : "▸"} Ver secundarios
-        <span className="tabular-nums"> ({done}/{total})</span>
-      </button>
-      {open && (
-        <div className="rounded-ui border border-line bg-surface-sunken">
-          <SecondaryModalContent
-            groups={groups}
-            date={date}
-            onToggled={onToggled}
-            onCounterChanged={onCounterChanged}
-            hideDefer
-            emptyText="Ese día no tenía secundarios."
-          />
-        </div>
-      )}
+        <SecondaryModalContent
+          groups={groups}
+          date={date}
+          onToggled={onToggled}
+          onCounterChanged={onCounterChanged}
+          hideDefer
+          emptyText="Ese día no tenía secundarios."
+        />
+        {showConfirm && (
+          <div className="mx-3.5 mb-3.5 flex flex-col gap-2 rounded-ui border border-accent/30 bg-accent-soft p-3">
+            <p className="text-[12px] text-ink">Marcaste todos los secundarios de ayer. ¿Cerrar el bloque?</p>
+            <div className="flex gap-2">
+              <PlanCheckButton
+                date={date}
+                blockId={blockId}
+                isDone={false}
+                onResult={onBlockClosed}
+                className="focus-ring rounded-ui border border-accent bg-accent px-3 py-1.5 text-meta font-medium text-white"
+              >
+                Sí, cerrar
+              </PlanCheckButton>
+              <button
+                type="button"
+                onClick={() => setShowConfirm(false)}
+                className="focus-ring rounded-ui border border-line px-3 py-1.5 text-meta text-ink-muted"
+              >
+                Todavía no
+              </button>
+            </div>
+          </div>
+        )}
+      </CompactModalCard>
     </div>
   );
 }
