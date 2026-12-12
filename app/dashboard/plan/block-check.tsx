@@ -75,13 +75,14 @@ export function PlanCheckButton({
 // "No lo hice" — cuenta como fallo de racha/cumplimiento (ver
 // lib/plan/streak-pure.ts), a diferencia del extinto PlanSkipButton
 // ('skipped', neutral). Tocar de nuevo el estado activo lo vuelve a
-// pendiente.
+// pendiente. `onResult` opcional, mismo propósito que en PlanCheckButton.
 export function PlanMissedButton({
   date,
   blockId,
   isMissed,
   className,
   disabled,
+  onResult: onResultExtra,
   children,
 }: {
   date: string;
@@ -89,9 +90,14 @@ export function PlanMissedButton({
   isMissed: boolean;
   className?: string;
   disabled?: boolean;
+  onResult?: (result: SetCheckResult) => void;
   children: React.ReactNode;
 }) {
-  const onResult = usePlanToast();
+  const showToast = usePlanToast();
+  function onResult(result: unknown) {
+    showToast(result);
+    onResultExtra?.(result as SetCheckResult);
+  }
   return (
     <SafeActionButton
       action={setCheck}
