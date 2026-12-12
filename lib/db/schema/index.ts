@@ -26,3 +26,4 @@ export * from "./agencia";
 export * from "./marco";
 export * from "./plan";
 export * from "./reminders";
+export * from "./prospeccion";

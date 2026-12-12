@@ -58,6 +58,9 @@ import { PendingPanel } from "./pending-panel";
 import { OverduePanel, type OverdueTask } from "./overdue-panel";
 import { ReviewSection } from "./review-section";
 import { PlanDayEventsCard } from "./plan/household-section";
+import { getOverdueSeguimientos } from "./prospeccion/actions";
+import { ProspectSeguimientosCard } from "./prospeccion/seguimientos-card";
+import type { Visit } from "@/lib/prospeccion/compute";
 
 const PRIORITY_COLOR: Record<string, string> = {
   alta: "text-danger",
@@ -375,6 +378,7 @@ export default async function RutinasPage({
   // ruta (/dashboard/persona/[id], ver lib/plan/household.ts).
   let planPeopleAll: { id: string; name: string }[] = [];
   let planDayEvents: ResolvedEvent[] = [];
+  const prospectSeguimientos = await getOverdueSeguimientos(userId, today);
   const yesterday = addDaysISO(today, -1);
   if (planPerson) {
     const planCtx = await loadPlanContextById(planPerson.planId);
@@ -490,6 +494,7 @@ export default async function RutinasPage({
         orphanBlocks={orphanBlocks}
         planDayEvents={planDayEvents}
         planPeopleAll={planPeopleAll}
+        prospectSeguimientos={prospectSeguimientos}
       />
       <div className="hidden flex-col gap-4 p-8 md:flex">
         <PageHeader
@@ -692,6 +697,7 @@ export default async function RutinasPage({
       )}
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
+      <ProspectSeguimientosCard seguimientos={prospectSeguimientos} />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 
@@ -922,6 +928,7 @@ type MobileHoyProps = {
   orphanBlocks: OrphanPlanBlock[];
   planDayEvents: ResolvedEvent[];
   planPeopleAll: { id: string; name: string }[];
+  prospectSeguimientos: Visit[];
 };
 
 function MobileHoy({
@@ -965,6 +972,7 @@ function MobileHoy({
   orphanBlocks,
   planDayEvents,
   planPeopleAll,
+  prospectSeguimientos,
 }: MobileHoyProps) {
   const isFuture = date > today;
   return (
@@ -1080,6 +1088,7 @@ function MobileHoy({
       <SecondaryCard groups={secondaryGroups} pendingActivityIds={pendingSecondaryIds} date={date} />
 
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
+      <ProspectSeguimientosCard seguimientos={prospectSeguimientos} />
 
       <ReviewSection orphanActivities={orphanActivities} orphanBlocks={orphanBlocks} />
 

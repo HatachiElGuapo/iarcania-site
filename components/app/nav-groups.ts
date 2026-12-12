@@ -98,6 +98,7 @@ export const NAV_GROUPS: NavGroup[] = [
           { href: "/dashboard/dinero/escanear", label: "Escanear" },
         ],
       },
+      { href: "/dashboard/prospeccion", label: "Prospección", icon: "🚪" },
       { href: "/dashboard/clientes", label: "Clientes", icon: "🤝" },
       { href: "/dashboard/crm", label: "CRM", icon: "📊" },
       { href: "/dashboard/recursos", label: "Recursos", icon: "📦" },
