@@ -7,6 +7,7 @@ import { toggleLogToday } from "./habitos/actions";
 import { useHabitOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { DeferButton } from "./plan/defer-button";
 import { CompactModalCard } from "./compact-modal-card";
+import { PlanCheckButton } from "./plan/block-check";
 import { CounterControls } from "./plan/counter-controls";
 import type { HabitNode } from "@/lib/plan/sub-habits";
 import { HabitIcon } from "@/lib/icons/habit-icons";
@@ -238,11 +239,13 @@ export function SecondaryGroupEntry({
   date,
   onToggled,
   onCounterChanged,
+  hideDefer = false,
 }: {
   entry: SecondaryEntry;
   date: string;
   onToggled: (activityId: string, done: boolean) => void;
   onCounterChanged: (activityId: string, value: number, done: boolean) => void;
+  hideDefer?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1 rounded-ui border border-line bg-surface px-2 py-1.5">
@@ -251,7 +254,9 @@ export function SecondaryGroupEntry({
           <span className="tabular-nums">{entry.dueTime}</span>
           <span className="min-w-0 flex-1 break-words">· {entry.blockText}</span>
         </div>
-        <DeferButton date={date} blockId={entry.blockId} text={entry.blockText} startTime={entry.blockStartTime} />
+        {!hideDefer && (
+          <DeferButton date={date} blockId={entry.blockId} text={entry.blockText} startTime={entry.blockStartTime} />
+        )}
       </div>
       <SecondaryRow node={entry.node} date={date} depth={0} onToggled={onToggled} onCounterChanged={onCounterChanged} />
     </div>
@@ -266,15 +271,19 @@ export function SecondaryModalContent({
   date,
   onToggled,
   onCounterChanged,
+  hideDefer = false,
+  emptyText = "Sin secundarios pendientes hoy.",
 }: {
   groups: Record<SecondaryBand, SecondaryEntry[]>;
   date: string;
   onToggled: (activityId: string, done: boolean) => void;
   onCounterChanged: (activityId: string, value: number, done: boolean) => void;
+  hideDefer?: boolean;
+  emptyText?: string;
 }) {
   const { total } = countTotals(groups);
   if (total === 0) {
-    return <p className="px-3.5 py-3 text-xs text-ink-muted">Sin secundarios pendientes hoy.</p>;
+    return <p className="px-3.5 py-3 text-xs text-ink-muted">{emptyText}</p>;
   }
   return (
     <div className="flex flex-col gap-3 p-3.5">
@@ -292,6 +301,7 @@ export function SecondaryModalContent({
                   date={date}
                   onToggled={onToggled}
                   onCounterChanged={onCounterChanged}
+                  hideDefer={hideDefer}
                 />
               ))}
             </div>
@@ -371,5 +381,109 @@ export function SecondaryCard({
     >
       <SecondaryModalContent groups={groups} date={date} onToggled={onToggled} onCounterChanged={onCounterChanged} />
     </CompactModalCard>
+  );
+}
+
+// Desplegable de los secundarios de un día YA PASADO (hoy: los de ayer,
+// debajo de la fila del bloque "Secundarios" en "Plan · sin marcar").
+// Mismo shell que SecondaryCard (CompactModalCard: modal centrado en
+// escritorio, hoja a pantalla completa en móvil). Muestra el día completo
+// (Mañana/Tarde/Noche, sin el filtro por hora de fin del bloque que usa el
+// bloque de hoy) para poder marcar uno por uno lo que sí se hizo — ej.
+// Dientes 1 de 3, sin hilo, lectura sí. Todo se guarda con `date` (la
+// fecha de ayer). Sin "Aplazar": no aplica a un día que ya pasó.
+//
+// `blockId` es del bloque "Secundarios" de ESE día — al completar el
+// último (acá adentro, no al abrir con todo ya marcado) se ofrece
+// cerrarlo con el mismo PlanCheckButton que usa el resto del Plan, para
+// no tener que salir a buscar el ✓ del bloque aparte.
+export function PastSecondaryDropdown({
+  groups: initialGroups,
+  date,
+  blockId,
+  className = "",
+}: {
+  groups: Record<SecondaryBand, SecondaryEntry[]>;
+  date: string;
+  blockId: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState(initialGroups);
+  // Solo se muestra al COMPLETAR el último en este momento (nunca al abrir
+  // con todo ya marcado, ver afterChange) — desmarcar algo lo oculta, para
+  // que si se vuelve a completar más tarde pregunte otra vez.
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  useEffect(() => {
+    setGroups(initialGroups);
+  }, [initialGroups]);
+
+  function afterChange(next: Record<SecondaryBand, SecondaryEntry[]>) {
+    const { total, done } = countTotals(next);
+    setShowConfirm(total > 0 && done === total);
+  }
+
+  function onToggled(activityId: string, done: boolean) {
+    const next = cascadeDoneInGroups(groups, activityId, done);
+    setGroups(next);
+    afterChange(next);
+  }
+
+  function onCounterChanged(activityId: string, value: number, done: boolean) {
+    const next = cascadeDoneInGroups(updateValueInGroups(groups, activityId, value), activityId, done);
+    setGroups(next);
+    afterChange(next);
+  }
+
+  function onBlockClosed() {
+    setShowConfirm(false);
+    setOpen(false);
+  }
+
+  const { total, done } = countTotals(groups);
+
+  return (
+    <div className={className}>
+      <CompactModalCard
+        label="Ver secundarios"
+        title="Secundarios de ayer"
+        summary={<span className="tabular-nums">{done}/{total}</span>}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <SecondaryModalContent
+          groups={groups}
+          date={date}
+          onToggled={onToggled}
+          onCounterChanged={onCounterChanged}
+          hideDefer
+          emptyText="Ese día no tenía secundarios."
+        />
+        {showConfirm && (
+          <div className="mx-3.5 mb-3.5 flex flex-col gap-2 rounded-ui border border-accent/30 bg-accent-soft p-3">
+            <p className="text-[12px] text-ink">Marcaste todos los secundarios de ayer. ¿Cerrar el bloque?</p>
+            <div className="flex gap-2">
+              <PlanCheckButton
+                date={date}
+                blockId={blockId}
+                isDone={false}
+                onResult={onBlockClosed}
+                className="focus-ring rounded-ui border border-accent bg-accent px-3 py-1.5 text-meta font-medium text-white"
+              >
+                Sí, cerrar
+              </PlanCheckButton>
+              <button
+                type="button"
+                onClick={() => setShowConfirm(false)}
+                className="focus-ring rounded-ui border border-line px-3 py-1.5 text-meta text-ink-muted"
+              >
+                Todavía no
+              </button>
+            </div>
+          </div>
+        )}
+      </CompactModalCard>
+    </div>
   );
 }
