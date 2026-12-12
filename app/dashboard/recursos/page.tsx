@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { recursos, recursosSensibles } from "@/lib/db/schema/recursos";
 import {
   PageHeader,
+  Card,
   Table,
   TableHead,
   TableRow,
@@ -17,7 +18,9 @@ import {
   Pagination,
   cx,
 } from "@/components/ui";
+import { CopyButton } from "@/components/ui/copy-button";
 import { createRecurso, updateRecurso, deleteRecurso } from "./actions";
+import { DEPLOY_COMMANDS } from "./deploy-commands";
 
 type Recurso = InferSelectModel<typeof recursos>;
 
@@ -108,6 +111,35 @@ export default async function RecursosPage({
         subtitle={`${total} recurso${total !== 1 ? "s" : ""}${filtering ? " (filtrado)" : ""}`}
         actions={<Button href={qs({ nuevo: "1" })}>+ Nuevo recurso</Button>}
       />
+
+      <Card title="Comandos de despliegue" className="mb-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {DEPLOY_COMMANDS.map((d) => (
+            <div key={d.id} className="flex flex-col gap-1.5 rounded-ui border border-line bg-surface-sunken p-3">
+              <span className="text-[13px] font-medium text-ink">{d.proyecto}</span>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-ui border border-line bg-canvas px-2 py-1 text-[12.5px] text-ink">
+                  {d.comando}
+                </code>
+                <CopyButton value={d.comando} />
+              </div>
+              <p className="text-[11px] text-ink-dim">{d.explicacion}</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[11px] text-ink-dim hover:text-ink">
+                  Instalar en un PC nuevo
+                </summary>
+                <div className="mt-1.5 flex items-start gap-2">
+                  <pre className="min-w-0 flex-1 overflow-x-auto rounded-ui border border-line bg-canvas px-2 py-1.5 text-[11.5px] text-ink">
+                    <code>{d.instalacion}</code>
+                  </pre>
+                  <CopyButton value={d.instalacion} />
+                </div>
+                <p className="mt-1 text-[10.5px] text-ink-dim">Pégalo en ~/.bashrc</p>
+              </details>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3.5">
         {Object.entries(TIPOS).map(([key, t]) => {
