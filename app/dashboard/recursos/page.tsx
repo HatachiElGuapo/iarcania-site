@@ -21,6 +21,7 @@ import {
 import { CopyButton } from "@/components/ui/copy-button";
 import { createRecurso, updateRecurso, deleteRecurso } from "./actions";
 import { DEPLOY_COMMANDS } from "./deploy-commands";
+import { PRINTABLE_SHEETS } from "./printable-sheets";
 
 type Recurso = InferSelectModel<typeof recursos>;
 
@@ -140,6 +141,39 @@ export default async function RecursosPage({
           ))}
         </div>
       </Card>
+
+      <div id="hojas-para-imprimir">
+        <Card title="Hojas para imprimir" className="mb-4">
+          <div className="flex flex-col divide-y divide-line">
+            {PRINTABLE_SHEETS.map((h) => {
+              const href = `/hojas/${h.archivo}`;
+              return (
+                <div key={h.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium text-ink">{h.nombre}</div>
+                    <div className="text-[11px] text-ink-dim">{h.descripcion}</div>
+                  </div>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="focus-ring shrink-0 rounded-ui border border-line px-2.5 py-1 text-meta text-ink-muted hover:border-line-strong hover:text-ink"
+                  >
+                    Ver
+                  </a>
+                  <a
+                    href={href}
+                    download
+                    className="focus-ring shrink-0 rounded-ui border border-line px-2.5 py-1 text-meta text-ink-muted hover:border-line-strong hover:text-ink"
+                  >
+                    Descargar
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3.5">
         {Object.entries(TIPOS).map(([key, t]) => {

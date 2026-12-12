@@ -88,8 +88,13 @@ export function ProspeccionWeekCard({
         ))}
       </div>
 
-      <div className="mt-2 text-[11px] text-ink-dim">
-        «No» acumulados: <span className="font-medium text-ink">{totalNo}</span>/{NO_GOAL}
+      <div className="mt-2 flex items-center justify-between text-[11px] text-ink-dim">
+        <span>
+          «No» acumulados: <span className="font-medium text-ink">{totalNo}</span>/{NO_GOAL}
+        </span>
+        <a href="/dashboard/recursos#hojas-para-imprimir" className="text-ink-dim hover:text-ink">
+          Imprimir hojas
+        </a>
       </div>
 
       {seguimientos.length > 0 && (
