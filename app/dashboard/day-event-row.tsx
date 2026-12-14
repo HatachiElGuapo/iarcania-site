@@ -177,7 +177,7 @@ export function DayEventRow({
           </button>
         )}
         {ev.kind === "plan" && (
-          <PlanBlockMenu date={date} blockId={ev.refId} startTime={fmtTime(ev.start)} text={ev.title} pideMotivo={ev.pideMotivo} />
+          <PlanBlockMenu date={date} blockId={ev.refId} startTime={fmtTime(ev.start)} text={ev.title} pideMotivo={ev.pideMotivo} marcaSecundarios={ev.marcaSecundarios} />
         )}
         {ev.itemType === "task" && ev.itemId && (
           <TaskHabitMenu kind="task" id={ev.itemId} date={date} startTime={ev.autoTime ? "" : fmtTime(ev.start)} title={ev.title} />

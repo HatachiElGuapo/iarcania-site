@@ -76,6 +76,7 @@ export type PlanBlockDef = {
   // pasado.
   createdAt: string;
   pideMotivo: boolean;
+  marcaSecundarios: boolean;
 };
 
 export type PlanOverride = {
@@ -142,6 +143,7 @@ export type ResolvedBlock = {
   isHoliday: boolean;
   flexible: boolean;
   pideMotivo: boolean;
+  marcaSecundarios: boolean;
   // true = este texto es una PROYECCIÓN (cursor+1, +2… dentro del mismo
   // rango resuelto) — no la posición real persistida todavía. Pasa en
   // vistas de varios días (Agenda, semana): solo la primera ocurrencia de
@@ -305,6 +307,7 @@ export function resolvePlan(plan: PlanData, fromDate: string, toDate: string, to
         isHoliday: resolvedAsHoliday,
         flexible: b.flexible,
         pideMotivo: b.pideMotivo,
+        marcaSecundarios: b.marcaSecundarios,
         isProjected,
       });
     }
