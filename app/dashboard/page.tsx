@@ -22,10 +22,11 @@ import {
   getSecondaryHabitsForPerson,
   groupSecondaryEntries,
   shouldShowOrphanYesterdaySecondarios,
+  countReviewed,
   type SecondaryBand,
   type SecondaryEntry,
 } from "@/lib/plan/secondary";
-import { SecondaryCard, PastSecondaryRowButtons, countReviewed } from "./secondary-section";
+import { SecondaryCard, PastSecondaryRowButtons } from "./secondary-section";
 import { HabitsCard } from "./habits-card";
 import { DayProgressPanel } from "./day-progress-panel";
 import { BlockIcon } from "@/lib/icons/habit-icons";

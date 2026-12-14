@@ -11,6 +11,10 @@ import {
   groupSecondaryEntries,
   filterSecondaryGroupsForBlock,
   shouldShowOrphanYesterdaySecondarios,
+  cascadeDoneInGroups,
+  updateValueInGroups,
+  countTotals,
+  countReviewed,
   type SecondaryBand,
   type SecondaryEntry,
 } from "./secondary-bands";
@@ -18,13 +22,19 @@ import {
 // Re-exportados tal cual — los tipos/helpers puros viven en secondary-
 // bands.ts (sin imports de DB) para que los componentes "use client" los
 // puedan importar sin arrastrar loadHabitTreesByBlock/lib/db/client.ts a
-// su bundle. Este archivo (con DB real) los reexporta para no romper a
-// quien ya los importaba de acá.
+// su bundle, Y para que los Server Components (page.tsx) los puedan
+// importar sin arrastrar "use client" (ver secondary-bands.ts, bug de
+// producción del digest 4248019229). Este archivo (con DB real) los
+// reexporta para no romper a quien ya los importaba de acá.
 export {
   bandOf,
   groupSecondaryEntries,
   filterSecondaryGroupsForBlock,
   shouldShowOrphanYesterdaySecondarios,
+  cascadeDoneInGroups,
+  updateValueInGroups,
+  countTotals,
+  countReviewed,
   type SecondaryBand,
   type SecondaryEntry,
 };
