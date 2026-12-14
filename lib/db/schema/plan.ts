@@ -212,6 +212,12 @@ export const planBlocks = pgTable(
     // comparado por día) — default now() para los nuevos; las filas que ya
     // existían al agregar esta columna se retrotraen a mano (ver migración).
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Si true, marcar ✗ este bloque pide un motivo obligatorio (mín. 3
+    // caracteres) antes de guardar — queda en plan_checks.note junto con
+    // status='missed' (ver block-check.tsx, MissedWithNoteDialog). Pensado
+    // para bloques donde fallar sin más no sirve de nada sin saber por qué
+    // (ej. "Dormir") — default false, el resto sigue igual que siempre.
+    pideMotivo: boolean("pide_motivo").notNull().default(false),
   },
   (t) => ({
     planPersonWeekdayIdx: index("plan_blocks_person_weekday_idx").on(t.personId, t.weekday),

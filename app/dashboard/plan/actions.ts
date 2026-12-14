@@ -57,6 +57,7 @@ export async function requireOwnedBlock(blockId: string, userId: string) {
       kind: planBlocks.kind,
       isMinimum: planBlocks.isMinimum,
       createdAt: planBlocks.createdAt,
+      pideMotivo: planBlocks.pideMotivo,
       ownerId: plans.ownerId,
     })
     .from(planBlocks)
@@ -473,6 +474,11 @@ export async function applyBlockCheck(
     return undefined;
   }
   if (status !== "done" && status !== "missed" && status !== "skipped") throw new Error("Estado inválido");
+  // Espejo del textarea obligatorio del cliente (MissedWithNoteDialog) —
+  // por si alguien llama setCheck sin pasar por el diálogo.
+  if (status === "missed" && block.pideMotivo && (!note || note.length < 3)) {
+    throw new Error("Este bloque pide un motivo (mínimo 3 caracteres) para marcarlo como no hecho.");
+  }
 
   const [day] = resolvePlan(planData, effectiveDate, effectiveDate);
   const resolved = day?.blocksByPerson[block.personId]?.find((b) => b.blockId === blockId);
@@ -544,6 +550,23 @@ export async function setOverride(formData: FormData) {
       target: [planOverrides.date, planOverrides.blockId],
       set: { text, removed: false, deferredQueueItem: false },
     });
+
+  revalidatePath("/dashboard/plan");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/agenda");
+}
+
+// Interruptor "Pedir motivo si no lo hago" del menú ⋯ (block-menu.tsx) —
+// toca la PLANTILLA del bloque (plan_blocks.pide_motivo), no un día
+// puntual: afecta todas las ocurrencias futuras de ese bloque.
+export async function setBlockPideMotivo(formData: FormData) {
+  const userId = await requireUserId();
+  const blockId = String(formData.get("blockId") || "");
+  const pideMotivo = formData.get("pideMotivo") === "true";
+  if (!blockId) throw new Error("Faltan datos");
+
+  await requireOwnedBlock(blockId, userId);
+  await db.update(planBlocks).set({ pideMotivo }).where(eq(planBlocks.id, blockId));
 
   revalidatePath("/dashboard/plan");
   revalidatePath("/dashboard");

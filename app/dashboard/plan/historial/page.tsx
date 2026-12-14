@@ -48,6 +48,7 @@ export default async function PlanHistorialPage() {
     minDone: number;
   }[] = [];
   const skippedList: { date: string; personName: string; text: string; note: string | null }[] = [];
+  const missedWithNoteList: { date: string; personName: string; text: string; note: string | null }[] = [];
 
   for (const day of days) {
     let dayTotal = 0;
@@ -80,6 +81,9 @@ export default async function PlanHistorialPage() {
         if (check?.status === "skipped") {
           skippedList.push({ date: day.date, personName: person.name, text: check.resolvedText, note: check.note });
         }
+        if (check?.status === "missed" && check.note) {
+          missedWithNoteList.push({ date: day.date, personName: person.name, text: check.resolvedText, note: check.note });
+        }
       }
       byPerson.set(person.id, pStats);
     }
@@ -87,6 +91,7 @@ export default async function PlanHistorialPage() {
   }
   perDay.reverse(); // más reciente primero
   skippedList.reverse();
+  missedWithNoteList.reverse();
 
   const overallPct = totalBlocks ? Math.round((totalDone / totalBlocks) * 100) : 0;
 
@@ -185,6 +190,25 @@ export default async function PlanHistorialPage() {
                 </div>
                 <div className="text-ink">{s.text}</div>
                 {s.note && <div className="mt-0.5 text-ink-dim">Nota: {s.note}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card title="No hecho, con motivo" count={missedWithNoteList.length}>
+        {missedWithNoteList.length === 0 ? (
+          <p className="text-xs text-ink-muted">No hay nada no hecho con motivo en los últimos {DAYS} días.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {missedWithNoteList.map((s, i) => (
+              <div key={i} className="rounded-ui bg-surface-sunken px-2.5 py-1.5 text-meta">
+                <div className="flex items-center gap-2 text-ink-dim">
+                  <span className="tabular-nums">{s.date}</span>
+                  <span>· {s.personName}</span>
+                </div>
+                <div className="text-ink">{s.text}</div>
+                <div className="mt-0.5 text-ink-dim">Motivo: {s.note}</div>
               </div>
             ))}
           </div>

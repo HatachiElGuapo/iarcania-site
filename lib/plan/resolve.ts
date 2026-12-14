@@ -75,6 +75,7 @@ export type PlanBlockDef = {
   // bloques más abajo), así uno nuevo no aparece "sin marcar" para el
   // pasado.
   createdAt: string;
+  pideMotivo: boolean;
 };
 
 export type PlanOverride = {
@@ -140,6 +141,7 @@ export type ResolvedBlock = {
   isMinimum: boolean;
   isHoliday: boolean;
   flexible: boolean;
+  pideMotivo: boolean;
   // true = este texto es una PROYECCIÓN (cursor+1, +2… dentro del mismo
   // rango resuelto) — no la posición real persistida todavía. Pasa en
   // vistas de varios días (Agenda, semana): solo la primera ocurrencia de
@@ -302,6 +304,7 @@ export function resolvePlan(plan: PlanData, fromDate: string, toDate: string, to
         isMinimum: b.isMinimum,
         isHoliday: resolvedAsHoliday,
         flexible: b.flexible,
+        pideMotivo: b.pideMotivo,
         isProjected,
       });
     }

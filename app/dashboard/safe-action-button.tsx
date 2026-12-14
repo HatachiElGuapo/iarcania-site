@@ -6,6 +6,7 @@ import { useToast, type ToastInput } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBusyGuard } from "./busy-guard";
 import { showReminder } from "./reminder-bus";
+import { MissedWithNoteDialog } from "./missed-note-dialog";
 import {
   pickBlockPraise,
   streakMilestoneCrossed,
@@ -79,6 +80,11 @@ export function defaultOnResult(result: unknown, toast: { show: (t: ToastInput) 
 // click abre un ConfirmDialog con ese título en vez de ejecutar la action
 // de una — solo al confirmar corre el mismo cuerpo de siempre. Sin este
 // prop (como en "Tu día") el comportamiento es idéntico al de antes.
+//
+// `requireNote` (opcional, bloques con plan_blocks.pide_motivo=true): el
+// click abre MissedWithNoteDialog en vez de ejecutar de una — el motivo
+// escrito ahí viaja como campo "note" agregado a `fields` antes de correr
+// la action. Cancelar no marca nada (ni la action corre).
 export function SafeActionButton({
   action,
   fields,
@@ -87,6 +93,7 @@ export function SafeActionButton({
   onResult,
   ariaLabel,
   confirm,
+  requireNote,
   children,
 }: {
   action: (formData: FormData) => Promise<unknown> | void;
@@ -96,6 +103,7 @@ export function SafeActionButton({
   onResult?: (result: unknown) => void;
   ariaLabel?: string;
   confirm?: { title: ReactNode };
+  requireNote?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -103,16 +111,19 @@ export function SafeActionButton({
   const [pending, startTransition] = useTransition();
   useBusyGuard(pending);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
-  function runAction() {
+  function runAction(extraFields?: Record<string, string>) {
     startTransition(async () => {
       try {
         const fd = new FormData();
         for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+        if (extraFields) for (const [k, v] of Object.entries(extraFields)) fd.set(k, v);
         const result = await action(fd);
         if (onResult) onResult(result);
         else defaultOnResult(result, toast);
         maybeShowReminder(result, fields);
+        setNoteOpen(false);
         router.refresh();
       } catch (err) {
         if (isStaleServerActionError(err)) {
@@ -126,6 +137,10 @@ export function SafeActionButton({
   }
 
   function handleClick() {
+    if (requireNote) {
+      setNoteOpen(true);
+      return;
+    }
     if (confirm) {
       setConfirmOpen(true);
       return;
@@ -150,6 +165,14 @@ export function SafeActionButton({
             setConfirmOpen(false);
             runAction();
           }}
+        />
+      )}
+      {requireNote && (
+        <MissedWithNoteDialog
+          open={noteOpen}
+          onOpenChange={setNoteOpen}
+          pending={pending}
+          onConfirm={(note) => runAction({ note })}
         />
       )}
     </>

@@ -12,6 +12,7 @@ import {
   setOverride,
   removeForDay,
   clearOverride,
+  setBlockPideMotivo,
 } from "./actions";
 import { addPlanExtra } from "./extras-actions";
 import { addDaysISO, weekdayMon0 } from "@/lib/date/bogota";
@@ -51,18 +52,24 @@ export function PlanBlockMenu({
   startTime,
   text,
   triggerClassName,
+  pideMotivo: pideMotivoProp = false,
 }: {
   date: string;
   blockId: string;
   startTime: string;
   text: string;
   triggerClassName?: string;
+  // Valor actual de plan_blocks.pide_motivo — propiedad de la PLANTILLA
+  // del bloque, no del día (viaja desde ResolvedBlock/AgendaEvent). El
+  // interruptor de acá lo cambia con setBlockPideMotivo.
+  pideMotivo?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [check, setCheckState] = useState<CheckRow | null>(null);
+  const [pideMotivo, setPideMotivo] = useState(pideMotivoProp);
   const [loadingCheck, setLoadingCheck] = useState(false);
   const [note, setNote] = useState("");
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -89,7 +96,8 @@ export function PlanBlockMenu({
     setScheduleEnd("");
     setOverrideText(text);
     setConfirmRemoveToday(false);
-  }, [open, blockId, date, startTime, text]);
+    setPideMotivo(pideMotivoProp);
+  }, [open, blockId, date, startTime, text, pideMotivoProp]);
 
   const weekdayLabel = WEEKDAY_LABELS[weekdayMon0(date)];
 
@@ -125,6 +133,17 @@ export function PlanBlockMenu({
       fd.set("status", isSkipped ? "" : "skipped");
       return setCheck(fd);
     });
+
+  const togglePideMotivo = () => {
+    const next = !pideMotivo;
+    setPideMotivo(next); // optimista — se revierte en `run` si la action falla
+    run(() => {
+      const fd = new FormData();
+      fd.set("blockId", blockId);
+      fd.set("pideMotivo", String(next));
+      return setBlockPideMotivo(fd);
+    });
+  };
 
   function onExtraStartChange(value: string) {
     setExtraStart(value);
@@ -462,6 +481,17 @@ export function PlanBlockMenu({
                 }`}
               >
                 {isSkipped ? "Quitar salto" : "✗ Saltar este bloque"}
+              </button>
+
+              <button
+                type="button"
+                disabled={pending}
+                onClick={togglePideMotivo}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-ui border text-[13px] font-medium disabled:opacity-50 ${
+                  pideMotivo ? "border-accent/40 bg-accent-soft text-ink" : "border-line text-ink-dim"
+                }`}
+              >
+                {pideMotivo ? "✓ Pide motivo si no lo hago" : "Pedir motivo si no lo hago"}
               </button>
 
               {confirmRemoveToday ? (
