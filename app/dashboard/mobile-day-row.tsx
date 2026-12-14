@@ -105,9 +105,13 @@ export function MobileDayRow({
       </span>
       <div className="flex w-14 shrink-0 flex-col items-start leading-tight">
         <span className="text-[11px] tabular-nums text-ink-dim">
-          {ev.flexible || ev.autoTime ? "—" : `${fmtTime(ev.start)}–${fmtTime(ev.start + ev.duration)}`}
+          {ev.flexible || ev.autoTime
+            ? "—"
+            : ev.endLabel
+              ? fmtTime(ev.start)
+              : `${fmtTime(ev.start)}–${fmtTime(ev.start + ev.duration)}`}
         </span>
-        {!ev.autoTime && !ev.flexible && (
+        {!ev.autoTime && !ev.flexible && !ev.endLabel && (
           <span className="text-[9px] tabular-nums text-ink-dim/70">{fmtDuration(ev.duration)}</span>
         )}
       </div>
