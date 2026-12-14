@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MissedWithNoteDialog } from "./missed-note-dialog";
 import { useBusyGuard } from "./busy-guard";
 import { defaultOnResult, maybeShowReminder } from "./safe-action-button";
 import { toggleLogToday, markHabitOccurrence } from "./habitos/actions";
@@ -30,6 +31,12 @@ function toFormData(fields: Record<string, string>): FormData {
 // ("¿Seguro que quieres marcar esto en el plan de {nombre}?") y solo al
 // confirmar corre el cuerpo real (`doRun`). Sin este parámetro ("Tu día"),
 // el comportamiento es idéntico al de siempre.
+//
+// `opts.requireNote` (por llamada a `run()`, ver tapMissed en
+// useOccurrenceControls): abre MissedWithNoteDialog en vez de ConfirmDialog
+// — el motivo escrito viaja como campo "note" agregado a `spec.fields`
+// antes de correr la action. Tiene prioridad sobre `confirmPersonName` (no
+// deberían coincidir en la práctica, pero si pasara, el motivo manda).
 function useOccurrenceRunner(initialStatus: OccurrenceStatus, confirmPersonName?: string) {
   const [status, setStatus] = useState<OccurrenceStatus>(initialStatus);
   useEffect(() => setStatus(initialStatus), [initialStatus]);
@@ -42,18 +49,25 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus, confirmPersonName?
     nextStatus: OccurrenceStatus;
     opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec };
   } | null>(null);
+  const [pendingNote, setPendingNote] = useState<{
+    spec: ActionSpec;
+    nextStatus: OccurrenceStatus;
+    opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec };
+  } | null>(null);
 
   function doRun(
     spec: ActionSpec,
     nextStatus: OccurrenceStatus,
     opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec } = {},
+    extraFields?: Record<string, string>,
   ) {
     if (!spec) return;
     const prev = status;
     setStatus(nextStatus);
     startTransition(async () => {
       try {
-        const result = await spec.action(toFormData(spec.fields));
+        const result = await spec.action(toFormData(extraFields ? { ...spec.fields, ...extraFields } : spec.fields));
+        setPendingNote(null);
         if (opts.isPrimary) {
           // Mismo camino que SafeActionButton para el toggle ✓: toasts de
           // felicitación/racha/protector y el modal de recordatorio
@@ -85,15 +99,33 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus, confirmPersonName?
   function run(
     spec: ActionSpec,
     nextStatus: OccurrenceStatus,
-    opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec } = {},
+    opts: { isPrimary?: boolean; undoMessage?: string | null; undoSpec?: ActionSpec; requireNote?: boolean } = {},
   ) {
     if (!spec) return;
+    if (opts.requireNote) {
+      setPendingNote({ spec, nextStatus, opts });
+      return;
+    }
     if (confirmPersonName) {
       setPendingConfirm({ spec, nextStatus, opts });
       return;
     }
     doRun(spec, nextStatus, opts);
   }
+
+  const noteDialog: ReactNode = (
+    <MissedWithNoteDialog
+      open={!!pendingNote}
+      onOpenChange={(v) => {
+        if (!v) setPendingNote(null);
+      }}
+      pending={pending}
+      onConfirm={(note) => {
+        const p = pendingNote;
+        if (p) doRun(p.spec, p.nextStatus, p.opts, { note });
+      }}
+    />
+  );
 
   const confirmDialog: ReactNode = confirmPersonName ? (
     <ConfirmDialog
@@ -113,7 +145,12 @@ function useOccurrenceRunner(initialStatus: OccurrenceStatus, confirmPersonName?
     />
   ) : null;
 
-  return { status, pending, run, confirmDialog };
+  return { status, pending, run, confirmDialog: (
+    <>
+      {noteDialog}
+      {confirmDialog}
+    </>
+  ) };
 }
 
 // Para una fila de AgendaEvent — "Tu día" (DayEventRow/MobileDayRow).
@@ -133,6 +170,7 @@ export function useOccurrenceControls(ev: AgendaEvent, date: string, confirmPers
     run(missedActionFor(liveEv, date, status), wasMissed ? "pending" : "missed", {
       undoMessage: wasMissed ? null : "Marcada como no hecha",
       undoSpec: wasMissed ? undefined : clearActionFor(liveEv, date, "missed"),
+      requireNote: !wasMissed && !!ev.pideMotivo,
     });
   }
   function tapSkipped() {
@@ -187,10 +225,13 @@ export function useHabitOccurrenceControls(
   return { status, pending, tapPrimary, tapMissed, canMissed: true, confirmDialog };
 }
 
-// Botones ✗[/⏭] — 44px, mismo patrón visual en escritorio y móvil. No
-// pide motivo ni confirmación: un toque alcanza. `canSkipped`/`onSkipped`
-// son opcionales porque la mayoría de los llamadores (hábitos, vicios,
-// bloques de Plan) nunca tienen ⏭ — solo "Tu día" lo pasa, para tareas.
+// Botones ✗[/⏭] — 44px, mismo patrón visual en escritorio y móvil. El
+// propio botón nunca pide motivo ni confirmación directamente — eso lo
+// decide `onMissed` (tapMissed de arriba, vía `run`/`requireNote`), que
+// puede abrir MissedWithNoteDialog antes de ejecutar nada. `canSkipped`/
+// `onSkipped` son opcionales porque la mayoría de los llamadores (hábitos,
+// vicios, bloques de Plan) nunca tienen ⏭ — solo "Tu día" lo pasa, para
+// tareas.
 export function OccurrenceButtons({
   status,
   canMissed,

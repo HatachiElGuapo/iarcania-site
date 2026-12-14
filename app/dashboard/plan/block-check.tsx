@@ -84,6 +84,7 @@ export function PlanMissedButton({
   disabled,
   onResult: onResultExtra,
   children,
+  pideMotivo = false,
 }: {
   date: string;
   blockId: string;
@@ -92,6 +93,10 @@ export function PlanMissedButton({
   disabled?: boolean;
   onResult?: (result: SetCheckResult) => void;
   children: React.ReactNode;
+  // true = este bloque pide motivo obligatorio (ver plan_blocks.pide_motivo)
+  // — el click abre MissedWithNoteDialog en vez de marcar de una. Solo
+  // aplica al ENTRAR a missed, no al desmarcar.
+  pideMotivo?: boolean;
 }) {
   const showToast = usePlanToast();
   function onResult(result: unknown) {
@@ -106,6 +111,7 @@ export function PlanMissedButton({
       onResult={onResult}
       ariaLabel="No lo hice"
       className={className}
+      requireNote={pideMotivo && !isMissed}
     >
       {children}
     </SafeActionButton>

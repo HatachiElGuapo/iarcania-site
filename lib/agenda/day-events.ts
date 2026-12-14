@@ -65,6 +65,13 @@ export type AgendaEvent = {
   // su propia hora de fin, se muestra "cuando lo hagas" en vez de una hora
   // fija (day-event-row.tsx/mobile-day-row.tsx).
   flexible?: boolean;
+  // true = al marcar ✗ este bloque hay que pedir motivo obligatorio antes
+  // de guardar (ver plan_blocks.pide_motivo, MissedWithNoteDialog). Solo
+  // kind="plan".
+  pideMotivo?: boolean;
+  // plan_checks.note del día mostrado — motivo guardado al marcar ✗ (o
+  // nota libre) para pintarlo debajo del bloque. Solo kind="plan".
+  note?: string | null;
   // Override del final mostrado (ej. "24:00" en vez de "00:00" para un
   // bloque sin end que llega hasta la medianoche) — no cambia `duration`.
   endLabel?: string;
@@ -162,10 +169,11 @@ export async function buildPlanBlockEvents(
   );
 
   const planChecksRows = await db
-    .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status })
+    .select({ blockId: planChecks.blockId, date: planChecks.date, status: planChecks.status, note: planChecks.note })
     .from(planChecks)
     .where(and(eq(planChecks.planId, planCtx.plan.id), inArray(planChecks.date, [date, yesterday])));
   const planCheckByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.status]));
+  const planNoteByKey = new Map(planChecksRows.map((c) => [`${c.date}:${c.blockId}`, c.note]));
 
   const firstBlockStart = todaysBlocks.length ? Math.min(...todaysBlocks.map((b) => toMinutes(b.startTime))) : DAY_END;
 
@@ -197,6 +205,8 @@ export async function buildPlanBlockEvents(
       extras: extrasYesterday.get(b.blockId) ?? [],
       planKind: b.kind,
       flexible: b.flexible,
+      pideMotivo: b.pideMotivo,
+      note: planNoteByKey.get(`${yesterday}:${b.blockId}`),
     };
   });
 
@@ -226,6 +236,8 @@ export async function buildPlanBlockEvents(
       endLabel: b.endTime ? undefined : "24:00",
       projected: b.isProjected,
       flexible: b.flexible,
+      pideMotivo: b.pideMotivo,
+      note: planNoteByKey.get(`${date}:${b.blockId}`),
     };
   });
 

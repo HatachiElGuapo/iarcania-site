@@ -141,6 +141,7 @@ export function toPlanData(ctx: PlanContext): PlanData {
       holidayText: b.holidayText,
       flexible: b.flexible,
       createdAt: dateToISOBogota(b.createdAt),
+      pideMotivo: b.pideMotivo,
     })),
     holidays: ctx.holidays,
     events: ctx.events.map((e) => ({

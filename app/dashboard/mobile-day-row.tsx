@@ -168,7 +168,7 @@ export function MobileDayRow({
         />
         <div className="flex w-11 shrink-0 items-center justify-end gap-2">
           {ev.kind === "plan" && (
-            <PlanBlockMenu date={date} blockId={ev.refId} startTime={fmtTime(ev.start)} text={ev.title} />
+            <PlanBlockMenu date={date} blockId={ev.refId} startTime={fmtTime(ev.start)} text={ev.title} pideMotivo={ev.pideMotivo} />
           )}
           {ev.itemType === "task" && ev.itemId && (
             <TaskHabitMenu kind="task" id={ev.itemId} date={date} startTime={ev.autoTime ? "" : fmtTime(ev.start)} title={ev.title} />
@@ -233,6 +233,7 @@ export function MobileDayRow({
           )}
         </div>
       )}
+      {status === "missed" && ev.note && <p className="ml-2 text-[11px] text-ink-dim">Motivo: {ev.note}</p>}
       {confirmDialog}
     </div>
   );

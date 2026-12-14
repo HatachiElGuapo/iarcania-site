@@ -78,6 +78,7 @@ function loadPlanData(): PlanData {
           holidayText: b.hx ?? null,
           flexible: !!b.fl,
           createdAt: "2000-01-01",
+          pideMotivo: false,
         });
       }
     });

@@ -370,7 +370,7 @@ export default async function RutinasPage({
   // antes de plans.start_date: si el plan se reinició desde hoy, ayer es
   // de la versión vieja y no hay nada que resolver ahí.
   const planPerson = await findPlanPersonForUser(userId);
-  let planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[] = [];
+  let planPending: { blockId: string; date: string; startTime: string; text: string; kind: string; pideMotivo: boolean }[] = [];
   let pendingMinimums: PendingMinimumBlock[] = [];
   let pendingSecondary: PendingSecondaryHabit[] = [];
   let secondaryGroups: Record<SecondaryBand, SecondaryEntry[]> = { manana: [], tarde: [], noche: [] };
@@ -435,7 +435,14 @@ export default async function RutinasPage({
       const yesterdayBlocks = day?.blocksByPerson[planPerson.personId] ?? [];
       for (const b of yesterdayBlocks) {
         if (!checkedBlockIds.has(b.blockId)) {
-          planPending.push({ blockId: b.blockId, date: yesterday, startTime: b.startTime, text: b.text, kind: b.kind });
+          planPending.push({
+            blockId: b.blockId,
+            date: yesterday,
+            startTime: b.startTime,
+            text: b.text,
+            kind: b.kind,
+            pideMotivo: b.pideMotivo,
+          });
         }
       }
       // Sin el gate de "¿hay un bloque kind=secundarios todavía sin
@@ -726,6 +733,7 @@ export default async function RutinasPage({
                         date={b.date}
                         blockId={b.blockId}
                         isMissed={false}
+                        pideMotivo={b.pideMotivo}
                         className="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
                       >
                         ✗
@@ -941,7 +949,7 @@ type MobileHoyProps = {
   overdueCount: number;
   overdueTasks: OverdueTask[];
   upcomingAppointments: { id: string; title: string; type: string; datetime: Date }[];
-  planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[];
+  planPending: { blockId: string; date: string; startTime: string; text: string; kind: string; pideMotivo: boolean }[];
   yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
   yesterdaySecondariosBlockId: string | null;
   showOrphanYesterdaySecondarios: boolean;
@@ -1140,6 +1148,7 @@ function MobileHoy({
                         date={b.date}
                         blockId={b.blockId}
                         isMissed={false}
+                        pideMotivo={b.pideMotivo}
                         className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
                       >
                         ✗

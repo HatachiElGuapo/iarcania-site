@@ -1,0 +1,1 @@
+ALTER TABLE "plan_blocks" ADD COLUMN "pide_motivo" boolean DEFAULT false NOT NULL;
