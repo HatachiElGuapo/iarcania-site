@@ -49,3 +49,22 @@ export function filterSecondaryGroupsForBlock(
     noche: [],
   };
 }
+
+// Bug visto en producción: los secundarios de ayer pueden colgar de
+// CUALQUIER bloque (ej. "Filosofías de vida" bajo "Diario de sueños", no
+// bajo "Secundarios pendientes") — antes, la tarjeta "Secundarios de
+// ayer" solo se mostraba si el bloque "Secundarios pendientes" seguía sin
+// marcar (`planPending`), así que en cuanto ese bloque se cerraba (a mano
+// o por el auto-check), el acceso a TODOS los secundarios de ayer
+// desaparecía con él, aunque siguieran sin revisar. Esto decide si hace
+// falta un acceso de respaldo fuera de "Plan · sin marcar": solo cuando
+// el bloque "Secundarios pendientes" de ayer YA NO aparece ahí (por eso
+// `alreadyInPending`) pero siguen quedando secundarios sin revisar.
+export function shouldShowOrphanYesterdaySecondarios(args: {
+  blockId: string | null;
+  alreadyInPending: boolean;
+  total: number;
+  reviewed: number;
+}): boolean {
+  return !args.alreadyInPending && !!args.blockId && args.total > 0 && args.reviewed < args.total;
+}

@@ -30,6 +30,7 @@ import {
 import { addDaysISO, weekdayMon0, dateToISOBogota, todayISO, nowHHMM } from "@/lib/date/bogota";
 import { isCounterDone, parseCountSteps } from "@/lib/habits/counter";
 import { isScheduledOnDate, parseDiasSemana } from "@/lib/habits/schedule";
+import { filterCascadeTargets, shouldSkipBlockAutoCheck } from "@/lib/plan/cascade-pure";
 
 async function requireUserId() {
   const session = await auth();
@@ -53,6 +54,7 @@ export async function requireOwnedBlock(blockId: string, userId: string) {
       weekday: planBlocks.weekday,
       holidayText: planBlocks.holidayText,
       text: planBlocks.text,
+      kind: planBlocks.kind,
       isMinimum: planBlocks.isMinimum,
       createdAt: planBlocks.createdAt,
       ownerId: plans.ownerId,
@@ -148,14 +150,26 @@ export async function linkBlockScript(formData: FormData) {
 // bloque cascada hacia TODOS sus hábitos) como por applyHabitToggle
 // (marcar un hábito cascada hacia sus descendientes y hacia el/los
 // bloque(s) que enlazan su ancestro de primer nivel).
-async function collectDescendantIdsTx(tx: DbTx, activityId: string, date: string): Promise<string[]> {
+//
+// `excludeOptional`: corta el árbol en cualquier nodo is_optional=true (con
+// todo su subárbol, sin descender), mismo criterio que splitPrincipalSecondary
+// (lib/plan/secondary.ts) — solo lo usa applyBlockCheck/cascadeBlockHabitsTx,
+// porque marcar el BLOQUE nunca debe tocar los secundarios (se marcan uno
+// por uno desde "Secundarios"). applyHabitToggle (tocar un hábito puntual)
+// sigue cascadeando a TODOS sus descendientes, sin este filtro.
+async function collectDescendantIdsTx(
+  tx: DbTx,
+  activityId: string,
+  date: string,
+  opts: { excludeOptional?: boolean } = {},
+): Promise<string[]> {
   const children = await tx
-    .select({ id: activities.id, diasSemana: activities.diasSemana })
+    .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
     .from(activities)
     .where(and(eq(activities.parentId, activityId), eq(activities.isActive, true)));
-  const scheduled = children.filter((c) => isScheduledOnDate(c.diasSemana, date));
+  const scheduled = filterCascadeTargets(children, date, opts);
   let ids = scheduled.map((c) => c.id);
-  for (const c of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, c.id, date));
+  for (const c of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, c.id, date, opts));
   return ids;
 }
 
@@ -241,17 +255,21 @@ async function setLogsForIdsTx(tx: DbTx, userId: string, ids: string[], date: st
 }
 
 // Cascada hacia abajo desde el bloque: TODOS sus hábitos de primer nivel
-// (incluidos los secundarios) y toda su descendencia — pedido explícito:
-// marcar/desmarcar el bloque marca/desmarca todo lo que enlaza.
+// PRINCIPALES y toda su descendencia — los secundarios (is_optional, a
+// cualquier profundidad) quedan afuera a propósito: se marcan uno por uno
+// desde "Secundarios"/"Secundarios de ayer", nunca por marcar el bloque
+// (bug visto en producción: ✓ en "Despertar, cama y agua" marcaba también
+// Dientes mañana/tarde/noche, Seda dental, Flúor). Mismo corte que
+// splitPrincipalSecondary.
 async function cascadeBlockHabitsTx(tx: DbTx, userId: string, blockId: string, date: string, done: boolean) {
   const level1 = await tx
-    .select({ id: activities.id, diasSemana: activities.diasSemana })
+    .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
     .from(planBlockActivities)
     .innerJoin(activities, eq(activities.id, planBlockActivities.activityId))
     .where(and(eq(planBlockActivities.blockId, blockId), eq(activities.isActive, true)));
-  const scheduled = level1.filter((a) => isScheduledOnDate(a.diasSemana, date));
+  const scheduled = filterCascadeTargets(level1, date, { excludeOptional: true });
   let ids = scheduled.map((a) => a.id);
-  for (const a of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, a.id, date));
+  for (const a of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, a.id, date, { excludeOptional: true }));
   await setLogsForIdsTx(tx, userId, ids, date, done);
 }
 
@@ -1030,6 +1048,7 @@ export async function applyHabitToggle(
     blockId: string;
     personId: string;
     planId: string;
+    kind: string;
     isMinimum: boolean;
     wasDone: boolean;
     streakBefore: number;
@@ -1057,6 +1076,7 @@ export async function applyHabitToggle(
         blockId,
         personId: block.personId,
         planId: block.planId,
+        kind: block.kind,
         isMinimum: block.isMinimum,
         wasDone: existingCheck?.status === "done",
         streakBefore: streak.streak,
@@ -1140,6 +1160,14 @@ export async function applyHabitToggle(
     }
 
     for (const info of blockInfos) {
+      // El auto-check nunca debe cerrar un bloque "Secundarios pendientes"
+      // solo (ese SIEMPRE se cierra a mano, con "¿Cerrar el bloque?" —
+      // ver PastSecondaryDropdown) ni un bloque de un día YA PASADO (acá
+      // "date" es el día del hábito que se está tocando, no necesariamente
+      // hoy — ej. marcar algo en "Secundarios de ayer"). Bug visto en
+      // producción: marcar el último secundario pendiente cerraba el
+      // bloque solo, sin pasar por la confirmación.
+      if (shouldSkipBlockAutoCheck(info.kind, date, todayISO())) continue;
       const level1Raw = await tx
         .select({ id: activities.id, isOptional: activities.isOptional, diasSemana: activities.diasSemana })
         .from(planBlockActivities)

@@ -6,14 +6,28 @@ import type { PlanContext } from "./load";
 import { toPlanData } from "./load";
 import { resolvePlan } from "./resolve";
 import { loadHabitTreesByBlock, type HabitNode } from "./sub-habits";
-import { bandOf, groupSecondaryEntries, filterSecondaryGroupsForBlock, type SecondaryBand, type SecondaryEntry } from "./secondary-bands";
+import {
+  bandOf,
+  groupSecondaryEntries,
+  filterSecondaryGroupsForBlock,
+  shouldShowOrphanYesterdaySecondarios,
+  type SecondaryBand,
+  type SecondaryEntry,
+} from "./secondary-bands";
 
 // Re-exportados tal cual — los tipos/helpers puros viven en secondary-
 // bands.ts (sin imports de DB) para que los componentes "use client" los
 // puedan importar sin arrastrar loadHabitTreesByBlock/lib/db/client.ts a
 // su bundle. Este archivo (con DB real) los reexporta para no romper a
 // quien ya los importaba de acá.
-export { bandOf, groupSecondaryEntries, filterSecondaryGroupsForBlock, type SecondaryBand, type SecondaryEntry };
+export {
+  bandOf,
+  groupSecondaryEntries,
+  filterSecondaryGroupsForBlock,
+  shouldShowOrphanYesterdaySecondarios,
+  type SecondaryBand,
+  type SecondaryEntry,
+};
 
 // Separa un árbol en { principal, secondary }: un nodo is_optional=true se
 // saca ENTERO (con todo su propio subárbol tal cual, sin volver a

@@ -18,8 +18,14 @@ import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
 import type { StreakResult } from "@/lib/streak/shared";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
-import { getSecondaryHabitsForPerson, groupSecondaryEntries, type SecondaryBand, type SecondaryEntry } from "@/lib/plan/secondary";
-import { SecondaryCard, PastSecondaryRowButtons } from "./secondary-section";
+import {
+  getSecondaryHabitsForPerson,
+  groupSecondaryEntries,
+  shouldShowOrphanYesterdaySecondarios,
+  type SecondaryBand,
+  type SecondaryEntry,
+} from "@/lib/plan/secondary";
+import { SecondaryCard, PastSecondaryRowButtons, countReviewed } from "./secondary-section";
 import { HabitsCard } from "./habits-card";
 import { DayProgressPanel } from "./day-progress-panel";
 import { BlockIcon } from "@/lib/icons/habit-icons";
@@ -371,6 +377,7 @@ export default async function RutinasPage({
   // Secundarios de AYER (día completo) — para el desplegable debajo del
   // bloque "Secundarios" en "Plan · sin marcar".
   let yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]> = { manana: [], tarde: [], noche: [] };
+  let yesterdaySecondariosBlockId: string | null = null;
   let streakResult = { streak: 0, protectors: 0, best: 0 };
   // "Eventos del día" (plan_events, ej. cumpleaños) — antes solo vivía en la
   // vista de día de /dashboard/plan (quitada). Las demás personas del plan
@@ -425,16 +432,24 @@ export default async function RutinasPage({
         );
       const checkedBlockIds = new Set(checksYesterday.map((c) => c.blockId));
       const [day] = resolvedYesterday;
-      for (const b of day?.blocksByPerson[planPerson.personId] ?? []) {
+      const yesterdayBlocks = day?.blocksByPerson[planPerson.personId] ?? [];
+      for (const b of yesterdayBlocks) {
         if (!checkedBlockIds.has(b.blockId)) {
           planPending.push({ blockId: b.blockId, date: yesterday, startTime: b.startTime, text: b.text, kind: b.kind });
         }
       }
-      if (planPending.some((b) => b.kind === "secundarios")) {
-        yesterdaySecondaryGroups = groupSecondaryEntries(
-          await getSecondaryHabitsForPerson(planCtx, userId, planPerson.personId, yesterday),
-        );
-      }
+      // Sin el gate de "¿hay un bloque kind=secundarios todavía sin
+      // marcar?": los secundarios de ayer pueden colgar de CUALQUIER
+      // bloque (ej. "Dientes" bajo "Despertar, cama y agua"), no solo del
+      // bloque "Secundarios pendientes" — si ese bloque puntual ya quedó
+      // marcado (a mano o por un auto-check), antes esto dejaba fuera a
+      // todos los demás secundarios del día, aunque siguieran sin revisar.
+      yesterdaySecondaryGroups = groupSecondaryEntries(
+        await getSecondaryHabitsForPerson(planCtx, userId, planPerson.personId, yesterday),
+      );
+      // Id del bloque "Secundarios pendientes" de ayer — para poder ofrecer
+      // cerrarlo aun si ya no aparece en planPending (ver yesterdaySecondariosBlockId).
+      yesterdaySecondariosBlockId = yesterdayBlocks.find((b) => b.kind === "secundarios")?.blockId ?? null;
     }
   }
   const pendingSecondaryIds = pendingSecondary.map((p) => p.activityId);
@@ -461,6 +476,19 @@ export default async function RutinasPage({
   );
   const nowTime = now.toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit" });
 
+  // El bloque "Secundarios pendientes" de ayer ya no está en planPending
+  // (quedó marcado, a mano o por un auto-check) pero todavía quedan
+  // secundarios de ayer sin revisar (de cualquier bloque) — sin esto, esos
+  // secundarios quedaban sin ninguna forma de llegar a ellos (ver bug de
+  // "Filosofías de vida" no apareciendo).
+  const yesterdaySecondariosReview = countReviewed(yesterdaySecondaryGroups);
+  const showOrphanYesterdaySecondarios = shouldShowOrphanYesterdaySecondarios({
+    blockId: yesterdaySecondariosBlockId,
+    alreadyInPending: planPending.some((b) => b.kind === "secundarios"),
+    total: yesterdaySecondariosReview.total,
+    reviewed: yesterdaySecondariosReview.reviewed,
+  });
+
   return (
     <ActionsModalProvider>
     <>
@@ -478,6 +506,9 @@ export default async function RutinasPage({
         upcomingAppointments={upcomingAppointments}
         planPending={planPending}
         yesterdaySecondaryGroups={yesterdaySecondaryGroups}
+        yesterdaySecondariosBlockId={yesterdaySecondariosBlockId}
+        showOrphanYesterdaySecondarios={showOrphanYesterdaySecondarios}
+        yesterday={yesterday}
         events={events}
         discardedEvents={discardedEvents}
         morningEvents={morningEvents}
@@ -709,6 +740,21 @@ export default async function RutinasPage({
         </Card>
       )}
 
+      {showOrphanYesterdaySecondarios && (
+        <div className="flex items-center gap-2.5 rounded-ui-lg border border-accent-warm/25 bg-accent-warm/[0.04] px-3.5 py-3 text-meta">
+          <span className="min-w-0 flex-1 text-ink-dim">
+            Quedan secundarios de ayer ({fmtDayShort(yesterday)}) sin revisar.
+          </span>
+          <PastSecondaryRowButtons
+            date={yesterday}
+            blockId={yesterdaySecondariosBlockId!}
+            groups={yesterdaySecondaryGroups}
+            checkClassName="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-success/40 hover:text-success"
+            missedClassName="focus-ring shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-[11px] text-ink-dim hover:border-danger/40 hover:text-danger"
+          />
+        </div>
+      )}
+
       <PlanDayEventsCard events={planDayEvents} people={planPeopleAll} />
       <ProspeccionWeekCard days={prospectDays} totalNo={prospectTotalNo} seguimientos={prospectSeguimientos} />
 
@@ -897,6 +943,9 @@ type MobileHoyProps = {
   upcomingAppointments: { id: string; title: string; type: string; datetime: Date }[];
   planPending: { blockId: string; date: string; startTime: string; text: string; kind: string }[];
   yesterdaySecondaryGroups: Record<SecondaryBand, SecondaryEntry[]>;
+  yesterdaySecondariosBlockId: string | null;
+  showOrphanYesterdaySecondarios: boolean;
+  yesterday: string;
   events: AgendaEvent[];
   discardedEvents: AgendaEvent[];
   morningEvents: AgendaEvent[];
@@ -960,6 +1009,9 @@ function MobileHoy({
   upcomingAppointments,
   planPending,
   yesterdaySecondaryGroups,
+  yesterdaySecondariosBlockId,
+  showOrphanYesterdaySecondarios,
+  yesterday,
   events,
   discardedEvents,
   morningEvents,
@@ -1099,6 +1151,19 @@ function MobileHoy({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {showOrphanYesterdaySecondarios && (
+        <div className="flex items-center gap-2.5 rounded-ui-lg border border-accent-warm/25 bg-accent-warm/[0.04] px-3.5 py-3 text-meta">
+          <span className="min-w-0 flex-1 text-ink-dim">Secundarios de ayer sin revisar.</span>
+          <PastSecondaryRowButtons
+            date={yesterday}
+            blockId={yesterdaySecondariosBlockId!}
+            groups={yesterdaySecondaryGroups}
+            checkClassName="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+            missedClassName="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-ui border border-line text-[13px] text-ink-dim"
+          />
         </div>
       )}
 
