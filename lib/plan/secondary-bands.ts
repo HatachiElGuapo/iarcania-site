@@ -68,3 +68,96 @@ export function shouldShowOrphanYesterdaySecondarios(args: {
 }): boolean {
   return !args.alreadyInPending && !!args.blockId && args.total > 0 && args.reviewed < args.total;
 }
+
+// Las 4 funciones de abajo vivían en app/dashboard/secondary-section.tsx
+// ("use client") — un Server Component (page.tsx) que las importaba de
+// ahí tumbaba /dashboard en producción ("Attempted to call X from the
+// server but X is on the client", digest 4248019229): cualquier export
+// de un módulo "use client" se vuelve una referencia de cliente al
+// cruzar a un Server Component, no solo los componentes JSX. Son puras
+// (sin DB ni React) así que viven acá, junto al resto de helpers de
+// secundarios, e importables desde ambos lados sin ese riesgo.
+
+// Marca/desmarca `id` y toda su descendencia, y recalcula cada ancestro
+// en el camino de vuelta (done = ya estaba done || todos sus hijos
+// quedaron done) — mismo criterio que cascadeDoneLocal en
+// habit-tree-dnd.tsx; se duplica acá (es chica) para no acoplar este
+// archivo a ese.
+function cascadeDoneLocal(nodes: HabitNode[], targetId: string, done: boolean): HabitNode[] {
+  function setAll(n: HabitNode): HabitNode {
+    return { ...n, done, children: n.children.map(setAll) };
+  }
+  function walk(list: HabitNode[]): { list: HabitNode[]; found: boolean } {
+    let found = false;
+    const next = list.map((n) => {
+      if (n.activityId === targetId) {
+        found = true;
+        return setAll(n);
+      }
+      if (n.children.length > 0) {
+        const res = walk(n.children);
+        if (res.found) {
+          found = true;
+          // skipped sale del conteo, igual que en lib/plan/sub-habits.ts.
+          const relevant = res.list.filter((c) => c.status !== "skipped");
+          const allChildrenDone = relevant.length > 0 && relevant.every((c) => c.done);
+          return { ...n, children: res.list, done: done ? n.done || allChildrenDone : allChildrenDone };
+        }
+      }
+      return n;
+    });
+    return { list: next, found };
+  }
+  return walk(nodes).list;
+}
+
+export function cascadeDoneInGroups(
+  groups: Record<SecondaryBand, SecondaryEntry[]>,
+  activityId: string,
+  done: boolean,
+): Record<SecondaryBand, SecondaryEntry[]> {
+  function updateEntries(entries: SecondaryEntry[]): SecondaryEntry[] {
+    return entries.map((e) => ({ ...e, node: cascadeDoneLocal([e.node], activityId, done)[0] }));
+  }
+  return { manana: updateEntries(groups.manana), tarde: updateEntries(groups.tarde), noche: updateEntries(groups.noche) };
+}
+
+// Actualiza currentValue de `activityId` dentro del árbol (mismo patrón
+// que updateNodeValue en habit-tree-dnd.tsx) — se usa junto con
+// cascadeDoneInGroups cuando CounterControls cruza la meta: primero el
+// valor, después el done.
+function updateValueLocal(nodes: HabitNode[], targetId: string, value: number): HabitNode[] {
+  return nodes.map((n) =>
+    n.activityId === targetId
+      ? { ...n, currentValue: value }
+      : { ...n, children: updateValueLocal(n.children, targetId, value) },
+  );
+}
+
+export function updateValueInGroups(
+  groups: Record<SecondaryBand, SecondaryEntry[]>,
+  activityId: string,
+  value: number,
+): Record<SecondaryBand, SecondaryEntry[]> {
+  function updateEntries(entries: SecondaryEntry[]): SecondaryEntry[] {
+    return entries.map((e) => ({ ...e, node: updateValueLocal([e.node], activityId, value)[0] }));
+  }
+  return { manana: updateEntries(groups.manana), tarde: updateEntries(groups.tarde), noche: updateEntries(groups.noche) };
+}
+
+export function countTotals(groups: Record<SecondaryBand, SecondaryEntry[]>) {
+  const entries = [...groups.manana, ...groups.tarde, ...groups.noche];
+  return { total: entries.length, done: entries.filter((e) => e.node.done).length };
+}
+
+// "Revisado" = tiene su propio ✓ (done) o ✗ (missed) — a diferencia de
+// countTotals (que solo cuenta hecho), cuenta cualquier secundario ya
+// tocado. Usado para decidir si falta alguno antes de ofrecer cerrar el
+// bloque completo (PastSecondaryDropdown/PastSecondaryRow en
+// secondary-section.tsx).
+export function countReviewed(groups: Record<SecondaryBand, SecondaryEntry[]>) {
+  const entries = [...groups.manana, ...groups.tarde, ...groups.noche];
+  const reviewed = entries.filter((e) => e.node.done || e.node.status === "missed").length;
+  const hasMissed = entries.some((e) => e.node.status === "missed");
+  return { total: entries.length, reviewed, hasMissed };
+}
