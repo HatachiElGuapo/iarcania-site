@@ -16,7 +16,6 @@ import { findPlanPersonForUser, loadPlanContextById, toPlanData } from "@/lib/pl
 import { resolvePlan } from "@/lib/plan/resolve";
 import { kindInfo } from "@/lib/plan/kinds";
 import { loadHabitTreesByBlock, type HabitNode } from "@/lib/plan/sub-habits";
-import { splitPrincipalSecondary } from "@/lib/plan/secondary";
 import { getPlanExtrasByBlock, type PlanExtra } from "@/lib/plan/extras";
 import { addDaysISO, todayISO } from "@/lib/date/bogota";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
@@ -203,9 +202,14 @@ export async function buildPlanBlockEvents(
       status: (planCheckByKey.get(`${yesterday}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
       autoTime: false,
       editHref: `/dashboard?date=${yesterday}`,
-      // Solo principales — los secundarios (is_optional) salen de acá y
-      // se muestran aparte en el panel "Secundarios" del dashboard.
-      habitChecks: splitPrincipalSecondary(habitTreesYesterday.get(b.blockId) ?? []).principal,
+      // Árbol completo, principales Y secundarios — un secundario se
+      // marca igual (✓/contador normal) estando acá o en el panel
+      // "Secundarios" del dashboard, mismo activity_log de los dos
+      // lados; solo cambia que HabitTreeDnd le pinta "· secundario" al
+      // lado del nombre (ver node.isOptional ahí). Antes se filtraban
+      // con splitPrincipalSecondary y un bloque con TODOS sus hábitos
+      // secundarios (ej. "Leer", solo "Leer 5 hojas") se veía vacío.
+      habitChecks: habitTreesYesterday.get(b.blockId) ?? [],
       extras: extrasYesterday.get(b.blockId) ?? [],
       planKind: b.kind,
       flexible: b.flexible,
@@ -235,7 +239,8 @@ export async function buildPlanBlockEvents(
       status: (planCheckByKey.get(`${date}:${b.blockId}`) as OccurrenceStatus | undefined) ?? "pending",
       autoTime: false,
       editHref: `/dashboard?date=${date}`,
-      habitChecks: splitPrincipalSecondary(habitTreesToday.get(b.blockId) ?? []).principal,
+      // Ver comentario igual en carryEvents — árbol completo.
+      habitChecks: habitTreesToday.get(b.blockId) ?? [],
       extras: extrasToday.get(b.blockId) ?? [],
       planKind: b.kind,
       endLabel: b.endTime ? undefined : "24:00",
