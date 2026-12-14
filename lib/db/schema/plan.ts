@@ -218,6 +218,16 @@ export const planBlocks = pgTable(
     // para bloques donde fallar sin más no sirve de nada sin saber por qué
     // (ej. "Dormir") — default false, el resto sigue igual que siempre.
     pideMotivo: boolean("pide_motivo").notNull().default(false),
+    // Si true, marcar HECHO este bloque también marca hechos sus hábitos
+    // secundarios (activities.is_optional=true) colgados de ESTE bloque,
+    // con su cascada normal a descendientes — ver cascadeBlockHabitsTx en
+    // app/dashboard/plan/actions.ts. false (default) = comportamiento de
+    // siempre (los secundarios se marcan uno por uno, nunca por marcar el
+    // bloque). Nunca aplica si kind='secundarios' (esos YA son la
+    // pantalla de marcar secundarios uno por uno; forzado en el código,
+    // no acá, para no inventar una constraint cruzada con `kind`). Missed
+    // nunca toca secundarios, con este flag en true o en false.
+    marcaSecundarios: boolean("marca_secundarios").notNull().default(false),
   },
   (t) => ({
     planPersonWeekdayIdx: index("plan_blocks_person_weekday_idx").on(t.personId, t.weekday),

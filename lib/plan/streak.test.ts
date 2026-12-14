@@ -30,6 +30,7 @@ function block(id: string, weekday: number): PlanData["blocks"][number] {
     flexible: false,
     createdAt: "2000-01-01",
     pideMotivo: false,
+    marcaSecundarios: false,
   };
 }
 

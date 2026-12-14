@@ -1,0 +1,1 @@
+ALTER TABLE "plan_blocks" ADD COLUMN "marca_secundarios" boolean DEFAULT false NOT NULL;

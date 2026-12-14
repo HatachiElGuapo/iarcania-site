@@ -13,6 +13,7 @@ import {
   removeForDay,
   clearOverride,
   setBlockPideMotivo,
+  setBlockMarcaSecundarios,
 } from "./actions";
 import { addPlanExtra } from "./extras-actions";
 import { addDaysISO, weekdayMon0 } from "@/lib/date/bogota";
@@ -53,6 +54,7 @@ export function PlanBlockMenu({
   text,
   triggerClassName,
   pideMotivo: pideMotivoProp = false,
+  marcaSecundarios: marcaSecundariosProp = false,
 }: {
   date: string;
   blockId: string;
@@ -63,6 +65,9 @@ export function PlanBlockMenu({
   // del bloque, no del día (viaja desde ResolvedBlock/AgendaEvent). El
   // interruptor de acá lo cambia con setBlockPideMotivo.
   pideMotivo?: boolean;
+  // Igual que pideMotivo pero para plan_blocks.marca_secundarios — ver
+  // setBlockMarcaSecundarios/cascadeBlockHabitsTx.
+  marcaSecundarios?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -70,6 +75,7 @@ export function PlanBlockMenu({
   const [open, setOpen] = useState(false);
   const [check, setCheckState] = useState<CheckRow | null>(null);
   const [pideMotivo, setPideMotivo] = useState(pideMotivoProp);
+  const [marcaSecundarios, setMarcaSecundarios] = useState(marcaSecundariosProp);
   const [loadingCheck, setLoadingCheck] = useState(false);
   const [note, setNote] = useState("");
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -97,7 +103,8 @@ export function PlanBlockMenu({
     setOverrideText(text);
     setConfirmRemoveToday(false);
     setPideMotivo(pideMotivoProp);
-  }, [open, blockId, date, startTime, text, pideMotivoProp]);
+    setMarcaSecundarios(marcaSecundariosProp);
+  }, [open, blockId, date, startTime, text, pideMotivoProp, marcaSecundariosProp]);
 
   const weekdayLabel = WEEKDAY_LABELS[weekdayMon0(date)];
 
@@ -142,6 +149,17 @@ export function PlanBlockMenu({
       fd.set("blockId", blockId);
       fd.set("pideMotivo", String(next));
       return setBlockPideMotivo(fd);
+    });
+  };
+
+  const toggleMarcaSecundarios = () => {
+    const next = !marcaSecundarios;
+    setMarcaSecundarios(next); // optimista — se revierte en `run` si la action falla
+    run(() => {
+      const fd = new FormData();
+      fd.set("blockId", blockId);
+      fd.set("marcaSecundarios", String(next));
+      return setBlockMarcaSecundarios(fd);
     });
   };
 
@@ -492,6 +510,17 @@ export function PlanBlockMenu({
                 }`}
               >
                 {pideMotivo ? "✓ Pide motivo si no lo hago" : "Pedir motivo si no lo hago"}
+              </button>
+
+              <button
+                type="button"
+                disabled={pending}
+                onClick={toggleMarcaSecundarios}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-ui border text-[13px] font-medium disabled:opacity-50 ${
+                  marcaSecundarios ? "border-accent/40 bg-accent-soft text-ink" : "border-line text-ink-dim"
+                }`}
+              >
+                {marcaSecundarios ? "✓ Al completar, marcar sus secundarios" : "Al completar, marcar sus secundarios"}
               </button>
 
               {confirmRemoveToday ? (

@@ -30,7 +30,7 @@ import {
 import { addDaysISO, weekdayMon0, dateToISOBogota, todayISO, nowHHMM } from "@/lib/date/bogota";
 import { isCounterDone, parseCountSteps } from "@/lib/habits/counter";
 import { isScheduledOnDate, parseDiasSemana } from "@/lib/habits/schedule";
-import { filterCascadeTargets, shouldSkipBlockAutoCheck } from "@/lib/plan/cascade-pure";
+import { filterCascadeTargets, shouldSkipBlockAutoCheck, shouldIncludeSecundariosInCascade } from "@/lib/plan/cascade-pure";
 
 async function requireUserId() {
   const session = await auth();
@@ -58,6 +58,7 @@ export async function requireOwnedBlock(blockId: string, userId: string) {
       isMinimum: planBlocks.isMinimum,
       createdAt: planBlocks.createdAt,
       pideMotivo: planBlocks.pideMotivo,
+      marcaSecundarios: planBlocks.marcaSecundarios,
       ownerId: plans.ownerId,
     })
     .from(planBlocks)
@@ -257,20 +258,37 @@ async function setLogsForIdsTx(tx: DbTx, userId: string, ids: string[], date: st
 
 // Cascada hacia abajo desde el bloque: TODOS sus hábitos de primer nivel
 // PRINCIPALES y toda su descendencia — los secundarios (is_optional, a
-// cualquier profundidad) quedan afuera a propósito: se marcan uno por uno
+// cualquier profundidad) quedan afuera por defecto: se marcan uno por uno
 // desde "Secundarios"/"Secundarios de ayer", nunca por marcar el bloque
 // (bug visto en producción: ✓ en "Despertar, cama y agua" marcaba también
 // Dientes mañana/tarde/noche, Seda dental, Flúor). Mismo corte que
 // splitPrincipalSecondary.
-async function cascadeBlockHabitsTx(tx: DbTx, userId: string, blockId: string, date: string, done: boolean) {
+//
+// `includeSecundarios` (plan_blocks.marca_secundarios, ver
+// shouldIncludeSecundariosInCascade): invierte ese corte para ESTE
+// bloque — pensado para bloques como "Filosofías y alistarme", donde el
+// hábito secundario que cuelga ahí (ej. "Filosofías de vida") en la
+// práctica siempre se hace junto con el resto del bloque, así que no
+// tiene sentido pedir un toque aparte en "Secundarios". Se aplica igual
+// al marcar (done=true) y al desmarcar (done=false) — simétrico, para no
+// dejar logs de secundarios huérfanos que la cascada de marcar sí creó
+// pero la de desmarcar no borra.
+async function cascadeBlockHabitsTx(
+  tx: DbTx,
+  userId: string,
+  blockId: string,
+  date: string,
+  done: boolean,
+  includeSecundarios: boolean,
+) {
   const level1 = await tx
     .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
     .from(planBlockActivities)
     .innerJoin(activities, eq(activities.id, planBlockActivities.activityId))
     .where(and(eq(planBlockActivities.blockId, blockId), eq(activities.isActive, true)));
-  const scheduled = filterCascadeTargets(level1, date, { excludeOptional: true });
+  const scheduled = filterCascadeTargets(level1, date, { excludeOptional: !includeSecundarios });
   let ids = scheduled.map((a) => a.id);
-  for (const a of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, a.id, date, { excludeOptional: true }));
+  for (const a of scheduled) ids = ids.concat(await collectDescendantIdsTx(tx, a.id, date, { excludeOptional: !includeSecundarios }));
   await setLogsForIdsTx(tx, userId, ids, date, done);
 }
 
@@ -460,10 +478,12 @@ export async function applyBlockCheck(
   // (toggleSkip/saveNote dentro del menú ⋯ de un bloque, block-menu.tsx).
   if (effectiveDate > todayISO()) throw new Error("No podés marcar un bloque de un día futuro.");
 
+  const includeSecundarios = shouldIncludeSecundariosInCascade(block.marcaSecundarios, block.kind);
+
   if (!status) {
     await db.transaction(async (tx) => {
       await writeBlockCheckTx(tx, block, blockId, effectiveDate, "", null, "");
-      await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, false);
+      await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, false, includeSecundarios);
     });
     revalidatePath("/dashboard/plan");
     revalidatePath("/dashboard/plan/historial");
@@ -490,10 +510,12 @@ export async function applyBlockCheck(
 
   await db.transaction(async (tx) => {
     await writeBlockCheckTx(tx, block, blockId, effectiveDate, status as "done" | "missed" | "skipped", note, resolved.text);
-    // Marcar el bloque cascada hacia TODOS sus hábitos (principales y
-    // secundarios) y su descendencia — saltar o "no lo hice" no marca
-    // nada, ninguno de los dos es "hacerlo".
-    if (status === "done") await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, true);
+    // Marcar el bloque cascada hacia sus hábitos principales y su
+    // descendencia — y hacia los secundarios también si
+    // marca_secundarios lo pide (includeSecundarios de arriba). Saltar o
+    // "no lo hice" no marca nada, ninguno de los dos es "hacerlo" — nunca
+    // tocan secundarios, con el flag en el valor que sea.
+    if (status === "done") await cascadeBlockHabitsTx(tx, userId, blockId, effectiveDate, true, includeSecundarios);
   });
 
   revalidatePath("/dashboard/plan");
@@ -567,6 +589,23 @@ export async function setBlockPideMotivo(formData: FormData) {
 
   await requireOwnedBlock(blockId, userId);
   await db.update(planBlocks).set({ pideMotivo }).where(eq(planBlocks.id, blockId));
+
+  revalidatePath("/dashboard/plan");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/agenda");
+}
+
+// Interruptor "Al completar, marcar sus secundarios" del menú ⋯
+// (block-menu.tsx) — toca la PLANTILLA del bloque
+// (plan_blocks.marca_secundarios), no un día puntual.
+export async function setBlockMarcaSecundarios(formData: FormData) {
+  const userId = await requireUserId();
+  const blockId = String(formData.get("blockId") || "");
+  const marcaSecundarios = formData.get("marcaSecundarios") === "true";
+  if (!blockId) throw new Error("Faltan datos");
+
+  await requireOwnedBlock(blockId, userId);
+  await db.update(planBlocks).set({ marcaSecundarios }).where(eq(planBlocks.id, blockId));
 
   revalidatePath("/dashboard/plan");
   revalidatePath("/dashboard");

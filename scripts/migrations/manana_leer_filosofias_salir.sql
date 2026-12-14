@@ -4,10 +4,13 @@
 -- DO NOTHING y los UPDATE son idempotentes por naturaleza.
 --
 -- Agrega 3 bloques nuevos (persona Miguel, todos los días de la semana) y
--- reengancha ahí dos hábitos que hoy son secundarios ("Leer 5 hojas",
--- "Filosofías de vida"), quitándoles el flag — sin duplicar activities ni
--- tocar activity_logs (nunca se borra ni se recrea ninguna activity, solo
--- se actualiza is_optional y se reenlaza plan_block_activities a los
+-- reengancha ahí dos hábitos secundarios ("Leer 5 hojas", "Filosofías de
+-- vida") — SIGUEN siendo secundarios (is_optional=true, decisión
+-- explícita: ver scripts/migrations/marca_secundarios_manana.sql, que
+-- marca estos bloques nuevos con plan_blocks.marca_secundarios=true para
+-- que al completarlos también se marquen done sus secundarios). Sin
+-- duplicar activities ni tocar activity_logs (nunca se borra ni se
+-- recrea ninguna activity, solo se reenlaza plan_block_activities a los
 -- bloques nuevos; el historial de logs cuelga de activity_id, que no
 -- cambia).
 --
@@ -56,12 +59,7 @@ WHERE NOT EXISTS (
   WHERE user_id = 'b09061d4-5687-4f8d-b04d-0e324103c152' AND name = 'Alistarme' AND parent_id IS NULL
 );
 
--- 3. "Leer 5 hojas" y "Filosofías de vida" dejan de ser secundarios.
-UPDATE activities SET is_optional = false
-WHERE user_id = 'b09061d4-5687-4f8d-b04d-0e324103c152' AND name = 'Leer 5 hojas';
-
-UPDATE activities SET is_optional = false
-WHERE user_id = 'b09061d4-5687-4f8d-b04d-0e324103c152' AND name = 'Filosofías de vida';
+-- 3. (sin UPDATE acá — siguen siendo secundarios, ver nota de arriba.)
 
 -- 4. Sacarlas de donde colgaban antes (Secundarios pendientes / Diario de
 -- sueños) para esta persona — no se toca activities ni activity_logs.

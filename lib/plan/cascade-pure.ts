@@ -31,3 +31,14 @@ export function filterCascadeTargets<T extends { diasSemana: number[] | null; is
 export function shouldSkipBlockAutoCheck(kind: string, date: string, today: string): boolean {
   return kind === "secundarios" || date < today;
 }
+
+// Si marcar HECHO (o desmarcar) este bloque debe incluir a sus
+// secundarios en la cascada (plan_blocks.marca_secundarios) — ver
+// cascadeBlockHabitsTx. Nunca true para kind='secundarios' ("Secundarios
+// pendientes"): ese bloque es la propia pantalla de marcar secundarios
+// uno por uno, forzarlo acá dejaría marcar TODOS los secundarios de la
+// persona con un solo click del bloque, justo lo que splitPrincipalSecondary/
+// excludeOptional existen para evitar.
+export function shouldIncludeSecundariosInCascade(marcaSecundarios: boolean, kind: string): boolean {
+  return marcaSecundarios && kind !== "secundarios";
+}

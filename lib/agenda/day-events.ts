@@ -69,6 +69,10 @@ export type AgendaEvent = {
   // de guardar (ver plan_blocks.pide_motivo, MissedWithNoteDialog). Solo
   // kind="plan".
   pideMotivo?: boolean;
+  // Valor actual de plan_blocks.marca_secundarios — para el interruptor
+  // "Al completar, marcar sus secundarios" del menú ⋯ (block-menu.tsx).
+  // Solo kind="plan".
+  marcaSecundarios?: boolean;
   // plan_checks.note del día mostrado — motivo guardado al marcar ✗ (o
   // nota libre) para pintarlo debajo del bloque. Solo kind="plan".
   note?: string | null;
@@ -206,6 +210,7 @@ export async function buildPlanBlockEvents(
       planKind: b.kind,
       flexible: b.flexible,
       pideMotivo: b.pideMotivo,
+      marcaSecundarios: b.marcaSecundarios,
       note: planNoteByKey.get(`${yesterday}:${b.blockId}`),
     };
   });
@@ -237,6 +242,7 @@ export async function buildPlanBlockEvents(
       projected: b.isProjected,
       flexible: b.flexible,
       pideMotivo: b.pideMotivo,
+      marcaSecundarios: b.marcaSecundarios,
       note: planNoteByKey.get(`${date}:${b.blockId}`),
     };
   });

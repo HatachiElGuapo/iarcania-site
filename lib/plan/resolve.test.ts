@@ -79,6 +79,7 @@ function loadPlanData(): PlanData {
           flexible: !!b.fl,
           createdAt: "2000-01-01",
           pideMotivo: false,
+          marcaSecundarios: false,
         });
       }
     });
