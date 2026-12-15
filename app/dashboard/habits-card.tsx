@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { Badge, EmptyState, Input } from "@/components/ui";
 import { QuickAddPanel } from "@/components/ui/quick-add-panel";
 import { useBusyGuard } from "./busy-guard";
-import { createActivity, adjustCounter } from "./habitos/actions";
+import { createActivity, adjustCounter, addAdHocHabitToday } from "./habitos/actions";
 import { useHabitOccurrenceControls, OccurrenceButtons } from "./occurrence-controls";
 import { CompactModalCard } from "./compact-modal-card";
 import { STREAK_MILESTONES } from "@/lib/plan/praise";
@@ -198,6 +199,57 @@ function HabitRow({
   );
 }
 
+// "+ Agregar hábito de hoy" — hábitos activities.ad_hoc=true (ej. "Gym":
+// recurrente, pero sin un patrón fijo de días) que no aparecen solos
+// ningún día. Agregarlo escribe activity_day_adds para HOY y a partir de
+// ahí se ve como cualquier otro hábito normal (router.refresh() lo trae
+// adentro de habitsView). Lista chica, sin modal — se asume pocos ad hoc.
+function AddAdHocHabit({ date, items }: { date: string; items: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  useBusyGuard(pending);
+  const [open, setOpen] = useState(false);
+
+  if (items.length === 0) return null;
+
+  function add(activityId: string) {
+    startTransition(async () => {
+      try {
+        await addAdHocHabitToday({ activityId, date });
+        setOpen(false);
+        router.refresh();
+      } catch (err) {
+        toast.show({ message: err instanceof Error ? err.message : "No se pudo agregar.", tone: "error" });
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="self-start text-meta text-accent hover:underline">
+        + Agregar hábito de hoy
+      </button>
+      {open && (
+        <div className="flex flex-col gap-1">
+          {items.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              disabled={pending}
+              onClick={() => add(it.id)}
+              className="flex min-h-11 items-center justify-between rounded-ui border border-line bg-surface px-3 text-[13px] text-ink disabled:opacity-50"
+            >
+              {it.name}
+              <span className="text-accent">+ Agregar</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Tarjeta compacta "Hábitos" — en reposo solo 🔥 racha del Plan +
 // protectores y "X/Y hábitos" de hoy. Al tocarla abre un modal (mismo
 // shell que SecondaryCard, CompactModalCard) con: arriba, racha
@@ -213,12 +265,14 @@ export function HabitsCard({
   protectors,
   habitsView: initialHabitsView,
   date,
+  availableAdHoc,
 }: {
   streak: number;
   best: number;
   protectors: number;
   habitsView: HabitViewItem[];
   date: string;
+  availableAdHoc: { id: string; name: string }[];
 }) {
   const [habitsView, setHabitsView] = useState(initialHabitsView);
 
@@ -305,6 +359,8 @@ export function HabitsCard({
             ))
           )}
         </div>
+
+        <AddAdHocHabit date={date} items={availableAdHoc} />
 
         <div className="border-t border-line pt-2.5">
           <QuickAddPanel

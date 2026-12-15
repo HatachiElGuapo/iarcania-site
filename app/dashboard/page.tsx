@@ -3,7 +3,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { tasks } from "@/lib/db/schema/trabajo";
-import { activities, activityLogs } from "@/lib/db/schema/habitos";
+import { activities, activityLogs, activityDayAdds } from "@/lib/db/schema/habitos";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
 import { todayISO, addDaysISO, mondayOfWeekISO, nowHHMM } from "@/lib/date/bogota";
@@ -156,7 +156,7 @@ export default async function RutinasPage({
   const weekEnd = addDaysISO(date, 7);
   const lookbackStart = addDaysISO(date, -HABIT_LOOKBACK_DAYS);
 
-  const [dayEvents, dailyHabits, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios] =
+  const [dayEvents, dailyHabitsRaw, habitLogs, overdueTasks, upcomingAppointments, upcomingTasks, vicios, dayAddRows] =
     await Promise.all([
     buildDayEvents(userId, date),
     db
@@ -172,6 +172,7 @@ export default async function RutinasPage({
         weeklyTarget: activities.weeklyTarget,
         diasSemana: activities.diasSemana,
         createdAt: activities.createdAt,
+        adHoc: activities.adHoc,
       })
       .from(activities)
       .where(
@@ -219,7 +220,22 @@ export default async function RutinasPage({
       .from(activities)
       .where(and(eq(activities.userId, userId), eq(activities.isActive, true), eq(activities.frequency, "recurrente")))
       .orderBy(activities.name),
+    // Ad_hoc (ej. "Gym") agregados a ESTE día — ver activities.adHoc y
+    // "+ Agregar hábito de hoy" (HabitsCard).
+    db
+      .select({ activityId: activityDayAdds.activityId })
+      .from(activityDayAdds)
+      .where(and(eq(activityDayAdds.userId, userId), eq(activityDayAdds.date, date))),
   ]);
+  const addedTodayIds = new Set(dayAddRows.map((r) => r.activityId));
+  // Catálogo para "+ Agregar hábito de hoy" — los ad_hoc que todavía NO
+  // están agregados hoy. `dailyHabits` (abajo) sigue el resto del archivo
+  // sin cambios: un ad_hoc no agregado hoy simplemente no entra ahí, como
+  // si no existiera (racha/conteo no lo ven).
+  const availableAdHocHabits = dailyHabitsRaw
+    .filter((h) => h.adHoc && !addedTodayIds.has(h.id))
+    .map((h) => ({ id: h.id, name: h.name }));
+  const dailyHabits = dailyHabitsRaw.filter((h) => !h.adHoc || addedTodayIds.has(h.id));
 
   // Vicios: hábitos sí/no en positivo ("Día sin {nombre}") — ✓ = día
   // limpio, ✗ = recaí. Misma mecánica de racha/❄️/🛡️ que cualquier otro
@@ -528,6 +544,7 @@ export default async function RutinasPage({
         morningOpen={morningOpen}
         nightOpen={nightOpen}
         habitsView={habitsView}
+        availableAdHoc={availableAdHocHabits}
         habitsDoneToday={habitsDoneToday}
         vicios={vicios}
         vicioStatsById={vicioStatsById}
@@ -861,6 +878,7 @@ export default async function RutinasPage({
             protectors={streakResult.protectors}
             habitsView={habitsView}
             date={date}
+            availableAdHoc={availableAdHocHabits}
           />
 
           <SecondaryCard groups={secondaryGroups} pendingActivityIds={pendingSecondaryIds} date={date} />
@@ -983,6 +1001,7 @@ type MobileHoyProps = {
     protectors: number;
     week: { done: boolean; scheduled: boolean }[];
   }[];
+  availableAdHoc: { id: string; name: string }[];
   habitsDoneToday: number;
   vicios: { id: string; name: string }[];
   vicioStatsById: Map<string, StreakResult & { status: "pending" | "done" | "missed" }>;
@@ -1032,6 +1051,7 @@ function MobileHoy({
   morningOpen,
   nightOpen,
   habitsView,
+  availableAdHoc,
   habitsDoneToday,
   vicios,
   vicioStatsById,
@@ -1276,6 +1296,7 @@ function MobileHoy({
         protectors={streakResult.protectors}
         habitsView={habitsView}
         date={date}
+        availableAdHoc={availableAdHoc}
       />
 
       <div className="flex flex-col gap-2">

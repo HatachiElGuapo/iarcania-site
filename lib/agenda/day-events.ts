@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { agendaItems } from "@/lib/db/schema/agenda";
-import { activities, activityLogs } from "@/lib/db/schema/habitos";
+import { activities, activityLogs, activityDayAdds } from "@/lib/db/schema/habitos";
 import { tasks, dailyFocus, taskTodaySkips } from "@/lib/db/schema/trabajo";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
@@ -256,7 +256,7 @@ export async function buildPlanBlockEvents(
 }
 
 export async function buildDayEvents(userId: string, date: string): Promise<DayEventsResult> {
-  const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows] = await Promise.all([
+  const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows, dayAddRows] = await Promise.all([
     db
       .select()
       .from(agendaItems)
@@ -293,6 +293,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         targetValue: activities.targetValue,
         unit: activities.unit,
         countSteps: activities.countSteps,
+        adHoc: activities.adHoc,
       })
       .from(activities)
       .where(
@@ -319,8 +320,15 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       .select({ taskId: dailyFocus.taskId })
       .from(dailyFocus)
       .where(and(eq(dailyFocus.userId, userId), eq(dailyFocus.date, date), eq(dailyFocus.listType, "hoy"))),
+    // Hábitos ad_hoc (ej. "Gym") agregados a ESTE día concreto — ver
+    // activities.adHoc más arriba y "+ Agregar hábito de hoy" (HabitsCard).
+    db
+      .select({ activityId: activityDayAdds.activityId })
+      .from(activityDayAdds)
+      .where(and(eq(activityDayAdds.userId, userId), eq(activityDayAdds.date, date))),
   ]);
   const focusTaskIds = new Set(focusRows.map((f) => f.taskId));
+  const addedTodayIds = new Set(dayAddRows.map((r) => r.activityId));
 
   const taskSkipRows = await db
     .select({ taskId: taskTodaySkips.taskId })
@@ -397,11 +405,24 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   const overriddenHabitIds = new Set(
     blocks.filter((b) => b.itemType === "habito" && b.itemId).map((b) => b.itemId as string),
   );
+  // exclude_from_agenda (n8n, "MCP Claude Hatachi") escribe una fila
+  // item_type='excluido' acá para hábitos SUELTOS (no enlazados a un
+  // bloque del Plan — esos usan plan_overrides.removed, ver
+  // move_activity_for_day) — se usa para sacar el hábito de este día sin
+  // desactivarlo. No se renderiza como bloque (ver blockEvents más abajo).
+  const excludedHabitIds = new Set(
+    blocks.filter((b) => b.itemType === "excluido" && b.itemId).map((b) => b.itemId as string),
+  );
 
   let habitCursor = HABIT_FALLBACK_START;
   const virtualHabits = dailyHabits
     .filter(
-      (h) => !overriddenHabitIds.has(h.id) && !linkedActivityIds.has(h.id) && isScheduledOnDate(h.diasSemana, date),
+      (h) =>
+        !overriddenHabitIds.has(h.id) &&
+        !linkedActivityIds.has(h.id) &&
+        !excludedHabitIds.has(h.id) &&
+        (!h.adHoc || addedTodayIds.has(h.id)) &&
+        isScheduledOnDate(h.diasSemana, date),
     )
     .map((h) => {
       const hasTime = !!h.horaSugerida && /^\d{1,2}:\d{2}$/.test(h.horaSugerida);
@@ -458,6 +479,9 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   }
 
   const blockEvents: AgendaEvent[] = blocks
+    // La fila 'excluido' es una marca para esconder OTRO hábito (ver
+    // excludedHabitIds arriba) — no es, ella misma, nada que mostrar.
+    .filter((b) => b.itemType !== "excluido")
     .filter((b) => !(b.itemType === "habito" && b.itemId && linkedActivityIds.has(b.itemId)))
     .filter((b) => !(b.itemType === "task" && b.itemId && focusTaskIds.has(b.itemId)))
     .map((b) => {
