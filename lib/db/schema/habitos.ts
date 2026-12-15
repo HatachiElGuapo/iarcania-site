@@ -10,6 +10,7 @@ import {
   timestamp,
   index,
   uniqueIndex,
+  primaryKey,
   check,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -101,6 +102,14 @@ export const activities = pgTable(
     // comportamientos hardcodeados por nombre/id (ver NOTES.md) — el CHECK
     // se amplía si hace falta otro caso, nunca un campo nuevo por caso.
     specialAction: text("special_action"),
+    // true = NO aparece solo ningún día (aunque frequency='diaria' y sin
+    // dias_semana) — hace falta agregarlo a mano ese día concreto desde
+    // "+ Agregar hábito de hoy" (HabitsCard), que inserta en
+    // activity_day_adds. El día que se agrega cuenta como un hábito
+    // normal (racha, conteo); los días que no se agrega no existe (no
+    // cuenta en contra de nada). Pensado para "Gym": recurrente, pero sin
+    // un patrón fijo de días.
+    adHoc: boolean("ad_hoc").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -117,6 +126,29 @@ export const activities = pgTable(
       "activities_frequency_chk",
       sql`${t.frequency} IN ('diaria','semanal','mensual','unica','recurrente','trabajo')`,
     ),
+  }),
+);
+
+// Marca que un hábito activities.ad_hoc=true aplica ESTE día concreto —
+// sin esta fila, un ad_hoc no aparece en ningún lado (ver buildDayEvents/
+// page.tsx). Insertada/borrada desde "+ Agregar hábito de hoy"
+// (HabitsCard) — agregar dos veces el mismo día no duplica nada (pk
+// compuesta), y borrar la fila (no marcarlo "missed") es lo que lo saca
+// del día sin afectar rachas futuras.
+export const activityDayAdds = pgTable(
+  "activity_day_adds",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.activityId, t.date] }),
+    userDateIdx: index("activity_day_adds_user_date_idx").on(t.userId, t.date),
   }),
 );
 

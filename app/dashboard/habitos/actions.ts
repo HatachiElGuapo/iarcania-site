@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
-import { activities, activityLogs, activityQueueItems } from "@/lib/db/schema/habitos";
+import { activities, activityLogs, activityQueueItems, activityDayAdds } from "@/lib/db/schema/habitos";
 import { applyHabitToggle } from "@/app/dashboard/plan/actions";
 import { pickHabitPraise } from "@/lib/habits/praise";
 import { isCounterDone, parseCountSteps } from "@/lib/habits/counter";
@@ -596,4 +596,37 @@ export async function adjustCounter(input: { activityId: string; date: string; d
   }
 
   return { value, done: nowDone, toastMessage, reminder: cascade.reminder };
+}
+
+// "+ Agregar hábito de hoy" (HabitsCard) — un hábito activities.ad_hoc=true
+// (ej. "Gym") no aparece ningún día por su cuenta; agregarlo hoy escribe
+// una fila en activity_day_adds y a partir de ahí se ve y se marca como
+// cualquier otro hábito normal (cuenta para racha/conteo). Quitarlo antes
+// de marcarlo no deja rastro — los días que no se agrega, no existió.
+export async function addAdHocHabitToday(input: { activityId: string; date: string }) {
+  const userId = await requireUserId();
+  const { activityId, date } = input;
+  if (!activityId || !date) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
+
+  const [activity] = await db
+    .select({ adHoc: activities.adHoc })
+    .from(activities)
+    .where(and(eq(activities.id, activityId), eq(activities.userId, userId)));
+  if (!activity) throw new Error("Hábito no encontrado");
+  if (!activity.adHoc) throw new Error("Este hábito no es ad hoc");
+
+  await db.insert(activityDayAdds).values({ userId, activityId, date }).onConflictDoNothing();
+  revalidateAll();
+}
+
+export async function removeAdHocHabitToday(input: { activityId: string; date: string }) {
+  const userId = await requireUserId();
+  const { activityId, date } = input;
+  if (!activityId || !date) throw new Error("Faltan datos");
+  assertNotFutureDate(date);
+
+  await db.delete(activityDayAdds).where(and(eq(activityDayAdds.activityId, activityId), eq(activityDayAdds.date, date)));
+  await db.delete(activityLogs).where(and(eq(activityLogs.userId, userId), eq(activityLogs.activityId, activityId), eq(activityLogs.date, date)));
+  revalidateAll();
 }

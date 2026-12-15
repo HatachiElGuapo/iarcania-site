@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { agendaItems } from "@/lib/db/schema/agenda";
-import { activities, activityLogs } from "@/lib/db/schema/habitos";
+import { activities, activityLogs, activityDayAdds } from "@/lib/db/schema/habitos";
 import { tasks, dailyFocus, taskTodaySkips } from "@/lib/db/schema/trabajo";
 import { appointments } from "@/lib/db/schema/citas";
 import { planChecks } from "@/lib/db/schema/plan";
@@ -256,7 +256,7 @@ export async function buildPlanBlockEvents(
 }
 
 export async function buildDayEvents(userId: string, date: string): Promise<DayEventsResult> {
-  const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows] = await Promise.all([
+  const [blocks, allTasks, citas, dailyHabits, habitLogs, focusRows, dayAddRows] = await Promise.all([
     db
       .select()
       .from(agendaItems)
@@ -293,6 +293,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         targetValue: activities.targetValue,
         unit: activities.unit,
         countSteps: activities.countSteps,
+        adHoc: activities.adHoc,
       })
       .from(activities)
       .where(
@@ -319,8 +320,15 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       .select({ taskId: dailyFocus.taskId })
       .from(dailyFocus)
       .where(and(eq(dailyFocus.userId, userId), eq(dailyFocus.date, date), eq(dailyFocus.listType, "hoy"))),
+    // Hábitos ad_hoc (ej. "Gym") agregados a ESTE día concreto — ver
+    // activities.adHoc más arriba y "+ Agregar hábito de hoy" (HabitsCard).
+    db
+      .select({ activityId: activityDayAdds.activityId })
+      .from(activityDayAdds)
+      .where(and(eq(activityDayAdds.userId, userId), eq(activityDayAdds.date, date))),
   ]);
   const focusTaskIds = new Set(focusRows.map((f) => f.taskId));
+  const addedTodayIds = new Set(dayAddRows.map((r) => r.activityId));
 
   const taskSkipRows = await db
     .select({ taskId: taskTodaySkips.taskId })
@@ -413,6 +421,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
         !overriddenHabitIds.has(h.id) &&
         !linkedActivityIds.has(h.id) &&
         !excludedHabitIds.has(h.id) &&
+        (!h.adHoc || addedTodayIds.has(h.id)) &&
         isScheduledOnDate(h.diasSemana, date),
     )
     .map((h) => {
