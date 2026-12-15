@@ -24,10 +24,11 @@ function revalidateAll() {
 
 // Si mañana (relativo a HOY real, no a la fecha que se esté mirando en el
 // dashboard) tiene sus 3 acciones principales definidas, marca done — con
-// la cascada completa de applyHabitToggle — el hábito "3 acciones de
-// mañana" de HOY; si deja de tener las 3, lo desmarca. Si ese hábito
-// todavía no existe (se crea a mano, como cualquier otro hábito), no hace
-// nada — no es un error, simplemente no hay nada que sincronizar.
+// la cascada completa de applyHabitToggle — el hábito "Escribir las 3
+// acciones de mañana" de HOY (subhábito de "Agenda de hábitos"); si deja
+// de tener las 3, lo desmarca. Si ese hábito todavía no existe (se crea a
+// mano, como cualquier otro hábito), no hace nada — no es un error,
+// simplemente no hay nada que sincronizar.
 async function syncTomorrowActionsHabit(userId: string) {
   const today = todayISO();
   const tomorrow = addDaysISO(today, 1);
@@ -41,7 +42,13 @@ async function syncTomorrowActionsHabit(userId: string) {
   const [habit] = await db
     .select({ id: activities.id })
     .from(activities)
-    .where(and(eq(activities.userId, userId), eq(activities.name, "3 acciones de mañana"), eq(activities.isActive, true)));
+    .where(
+      and(
+        eq(activities.userId, userId),
+        eq(activities.name, "Escribir las 3 acciones de mañana"),
+        eq(activities.isActive, true),
+      ),
+    );
   if (!habit) return;
 
   await applyHabitToggle(userId, habit.id, today, allThreeDefined);
