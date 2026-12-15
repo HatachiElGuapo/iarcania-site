@@ -176,11 +176,15 @@ async function collectDescendantIdsTx(
 }
 
 // done de una activity ese día = tiene su propio log, O (tiene hijos
-// activos Y PROGRAMADOS ese día de la semana (ver isScheduledOnDate) y
-// todos ellos están done) — misma regla recursiva que lib/plan/sub-
-// habits.ts, pero leyendo DENTRO de la transacción (así ve los logs que
-// la misma transacción ya escribió, no una copia vieja). Un hijo que no
-// aplica ese día no cuenta para nada, ni para bien ni para mal.
+// PRINCIPALES activos Y PROGRAMADOS ese día de la semana (ver
+// isScheduledOnDate) y todos ellos están done) — misma regla recursiva
+// que lib/plan/sub-habits.ts, pero leyendo DENTRO de la transacción (así
+// ve los logs que la misma transacción ya escribió, no una copia vieja).
+// Un hijo que no aplica ese día no cuenta para nada, ni para bien ni para
+// mal. Los hijos secundarios (is_optional, ej. Micropore bajo "Dormir")
+// quedan afuera del cómputo — igual que splitPrincipalSecondary/
+// cascadeBlockHabitsTx: un secundario nunca es requisito para que su
+// padre/bloque cuente como hecho, se marca aparte desde "Secundarios".
 async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: string, date: string): Promise<boolean> {
   const [log] = await tx
     .select({ value: activityLogs.value, status: activityLogs.status })
@@ -192,10 +196,10 @@ async function isActivityDoneOnDateTx(tx: DbTx, userId: string, activityId: stri
   }
 
   const children = await tx
-    .select({ id: activities.id, diasSemana: activities.diasSemana })
+    .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
     .from(activities)
     .where(and(eq(activities.parentId, activityId), eq(activities.isActive, true)));
-  const scheduled = children.filter((c) => isScheduledOnDate(c.diasSemana, date));
+  const scheduled = filterCascadeTargets(children, date, { excludeOptional: true });
   if (scheduled.length === 0) return false;
 
   const results = await Promise.all(scheduled.map((c) => isActivityDoneOnDateTx(tx, userId, c.id, date)));
@@ -220,10 +224,10 @@ async function isActivityDoneOnDate(userId: string, activityId: string, date: st
   }
 
   const children = await db
-    .select({ id: activities.id, diasSemana: activities.diasSemana })
+    .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
     .from(activities)
     .where(and(eq(activities.parentId, activityId), eq(activities.isActive, true)));
-  const scheduled = children.filter((c) => isScheduledOnDate(c.diasSemana, date));
+  const scheduled = filterCascadeTargets(children, date, { excludeOptional: true });
   if (scheduled.length === 0) return false;
 
   const results = await Promise.all(scheduled.map((c) => isActivityDoneOnDate(userId, c.id, date)));
@@ -1197,10 +1201,12 @@ export async function applyHabitToggle(
       }
 
       const children = await tx
-        .select({ id: activities.id, diasSemana: activities.diasSemana })
+        .select({ id: activities.id, diasSemana: activities.diasSemana, isOptional: activities.isOptional })
         .from(activities)
         .where(and(eq(activities.parentId, ancestor.id), eq(activities.isActive, true)));
-      const scheduledChildren = children.filter((c) => isScheduledOnDate(c.diasSemana, date));
+      // Secundarios (ej. Micropore bajo "Dormir") nunca son requisito —
+      // mismo criterio que isActivityDoneOnDateTx, ver comentario ahí.
+      const scheduledChildren = filterCascadeTargets(children, date, { excludeOptional: true });
       const allChildrenDone =
         scheduledChildren.length > 0 &&
         (await Promise.all(scheduledChildren.map((c) => isActivityDoneOnDateTx(tx, userId, c.id, date)))).every(Boolean);
