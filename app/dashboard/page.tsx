@@ -813,7 +813,6 @@ export default async function RutinasPage({
             action={<NewTaskPanel trigger={<button className="text-accent hover:underline">+ Tarea</button>} date={date} />}
             flush
           >
-            <TodayFocusList focus={hoyActions.focus} date={today} />
             <div className="flex flex-col divide-y divide-line">
               {middayEvents.length === 0 ? (
                 <EmptyState icon="🗒️">No tienes nada para este día todavía — agrégalo con &ldquo;+ Tarea&rdquo;.</EmptyState>
@@ -903,6 +902,10 @@ export default async function RutinasPage({
               hidden={{ frequency: "recurrente" }}
               submitLabel="+"
             />
+          </Card>
+
+          <Card flush>
+            <TodayFocusList focus={hoyActions.focus} date={today} />
           </Card>
         </div>
       </div>
@@ -1233,7 +1236,6 @@ function MobileHoy({
             trigger={<button className="text-[13px] text-accent">+ Tarea</button>}
           />
         </div>
-        <TodayFocusList focus={hoyActions.focus} date={today} />
         <div className="flex flex-col gap-1.5">
           {middayEvents.length === 0 ? (
             <EmptyState icon="🗒️">No tienes nada para este día todavía — agrégalo con &ldquo;+ Tarea&rdquo;.</EmptyState>
@@ -1321,6 +1323,10 @@ function MobileHoy({
           submitLabel="+"
           className="rounded-ui-lg border border-line bg-surface-sunken"
         />
+      </div>
+
+      <div className="overflow-hidden rounded-ui-lg border border-line bg-surface">
+        <TodayFocusList focus={hoyActions.focus} date={today} />
       </div>
 
       <div className="flex items-center gap-3 rounded-ui-lg border border-line bg-surface-2 px-3.5 py-3.5">
