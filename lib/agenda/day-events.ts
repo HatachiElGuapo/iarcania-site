@@ -397,11 +397,23 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   const overriddenHabitIds = new Set(
     blocks.filter((b) => b.itemType === "habito" && b.itemId).map((b) => b.itemId as string),
   );
+  // exclude_from_agenda (n8n, "MCP Claude Hatachi") escribe una fila
+  // item_type='excluido' acá para hábitos SUELTOS (no enlazados a un
+  // bloque del Plan — esos usan plan_overrides.removed, ver
+  // move_activity_for_day) — se usa para sacar el hábito de este día sin
+  // desactivarlo. No se renderiza como bloque (ver blockEvents más abajo).
+  const excludedHabitIds = new Set(
+    blocks.filter((b) => b.itemType === "excluido" && b.itemId).map((b) => b.itemId as string),
+  );
 
   let habitCursor = HABIT_FALLBACK_START;
   const virtualHabits = dailyHabits
     .filter(
-      (h) => !overriddenHabitIds.has(h.id) && !linkedActivityIds.has(h.id) && isScheduledOnDate(h.diasSemana, date),
+      (h) =>
+        !overriddenHabitIds.has(h.id) &&
+        !linkedActivityIds.has(h.id) &&
+        !excludedHabitIds.has(h.id) &&
+        isScheduledOnDate(h.diasSemana, date),
     )
     .map((h) => {
       const hasTime = !!h.horaSugerida && /^\d{1,2}:\d{2}$/.test(h.horaSugerida);
@@ -458,6 +470,9 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
   }
 
   const blockEvents: AgendaEvent[] = blocks
+    // La fila 'excluido' es una marca para esconder OTRO hábito (ver
+    // excludedHabitIds arriba) — no es, ella misma, nada que mostrar.
+    .filter((b) => b.itemType !== "excluido")
     .filter((b) => !(b.itemType === "habito" && b.itemId && linkedActivityIds.has(b.itemId)))
     .filter((b) => !(b.itemType === "task" && b.itemId && focusTaskIds.has(b.itemId)))
     .map((b) => {
