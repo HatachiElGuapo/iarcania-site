@@ -20,6 +20,7 @@ import { getPlanExtrasByBlock, type PlanExtra } from "@/lib/plan/extras";
 import { addDaysISO, todayISO } from "@/lib/date/bogota";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
 import { isCounterDone } from "@/lib/habits/counter";
+import { resolveHabitDisplayName } from "@/lib/habits/contact-rotation";
 
 // Estado de la ocurrencia de HOY (ver docs/2026-12-10-estados-actividad.md):
 // 'pending' (default) | 'done' | 'missed' (no lo hice, cuenta como fallo de
@@ -432,7 +433,7 @@ export async function buildDayEvents(userId: string, date: string): Promise<DayE
       const status = habitStatusFor(h.id, h.targetValue, currentValue);
       return {
         id: h.id,
-        name: h.name,
+        name: resolveHabitDisplayName(h.name, date),
         start,
         autoTime: !hasTime,
         done: status === "done",

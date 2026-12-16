@@ -407,6 +407,13 @@
       "when": 1797347547394,
       "tag": "0057_lucky_norrin_radd",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797388329459,
+      "tag": "0058_nebulous_kat_farrell",
+      "breakpoints": true
     }
   ]
 }

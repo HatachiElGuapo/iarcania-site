@@ -18,6 +18,7 @@ import { isCounterDone } from "@/lib/habits/counter";
 import { computeDailyStreak, computeWeeklyStreak } from "@/lib/habitos/streak";
 import type { StreakResult } from "@/lib/streak/shared";
 import { isScheduledOnDate } from "@/lib/habits/schedule";
+import { resolveHabitDisplayName } from "@/lib/habits/contact-rotation";
 import {
   getSecondaryHabitsForPerson,
   groupSecondaryEntries,
@@ -352,7 +353,7 @@ export default async function RutinasPage({
       const { streak, protectors } = computeStreak(statusByHabit.get(h.id), createdAtByHabit.get(h.id) ?? today, today, h.diasSemana);
       return {
         id: h.id,
-        name: h.name,
+        name: resolveHabitDisplayName(h.name, date),
         horaSugerida: h.horaSugerida,
         sortOrder: h.sortOrder,
         icon: h.icon,
