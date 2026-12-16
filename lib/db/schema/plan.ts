@@ -197,6 +197,12 @@ export const planBlocks = pgTable(
     flexible: boolean("flexible").notNull().default(false),
     queueId: uuid("queue_id").references(() => planQueues.id, { onDelete: "set null" }),
     holidayText: text("holiday_text"),
+    // false = retirado de la plantilla sin borrar la fila ni sus
+    // plan_checks/plan_overrides (el schema no tenía forma de "esconder" un
+    // bloque sin DELETE en cascada — ver loadPlanContextById, que ya filtra
+    // por esta columna). El historial sigue intacto, solo deja de
+    // resolverse para cualquier día.
+    isActive: boolean("is_active").notNull().default(true),
     // Contenido persistente del bloque — distinto de plan_checks.note (la
     // nota de un día puntual). Este es un texto que se va afinando con el
     // tiempo, sin fecha — ej. el guion de un bloque de contenido, escrito

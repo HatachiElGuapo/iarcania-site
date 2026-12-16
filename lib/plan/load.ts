@@ -1,6 +1,6 @@
 // Carga del plan del dueño de sesión desde la base — sin lógica de
 // resolución acá (eso vive en resolve.ts, que no toca la base).
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   plans,
@@ -84,7 +84,10 @@ export async function loadPlanContextById(planId: string): Promise<PlanContext> 
       .from(planQueueCursors)
       .innerJoin(planQueues, eq(planQueues.id, planQueueCursors.queueId))
       .where(eq(planQueues.planId, plan.id)),
-    db.select().from(planBlocks).where(eq(planBlocks.planId, plan.id)),
+    db
+      .select()
+      .from(planBlocks)
+      .where(and(eq(planBlocks.planId, plan.id), eq(planBlocks.isActive, true))),
     db.select({ date: planHolidays.date }).from(planHolidays).where(eq(planHolidays.planId, plan.id)),
     db.select().from(planEvents).where(eq(planEvents.planId, plan.id)),
     db.select().from(planOverrides).where(eq(planOverrides.planId, plan.id)),

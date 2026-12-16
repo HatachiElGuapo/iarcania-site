@@ -372,6 +372,13 @@
       "when": 1797034516462,
       "tag": "0052_petite_post",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797387369225,
+      "tag": "0053_rapid_kid_colt",
+      "breakpoints": true
     }
   ]
 }
