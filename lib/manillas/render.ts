@@ -92,6 +92,35 @@ function flat(p: Pattern, hex: HexByCode, height: number, dpr: number) {
   return { canvas, width };
 }
 
+const HOOK = 5.4; // alto del gancho, en cuentas
+
+/**
+ * Gancho plateado que cierra: un alambre en forma de gota y, del otro lado, la
+ * palanca más gruesa que lo tranca. Va prendido del centro del tejido.
+ */
+function drawHook(x: CanvasRenderingContext2D, cx: number, top: number, step: number, cos: number) {
+  const X = (v: number) => cx + v * step * cos;
+  const Y = (v: number) => top - v * step;
+  const wire = new Path2D();
+  wire.moveTo(X(0), Y(0.5));
+  wire.bezierCurveTo(X(0.6), Y(1.6), X(1.9), Y(2.8), X(1.75), Y(3.9));
+  wire.bezierCurveTo(X(1.6), Y(5.3), X(0.1), Y(5.5), X(-0.85), Y(4.4));
+  const lever = new Path2D();
+  lever.moveTo(X(0), Y(0.5));
+  lever.bezierCurveTo(X(-1), Y(1.2), X(-2.2), Y(2.7), X(-0.95), Y(5));
+  const ring = new Path2D();
+  ring.ellipse(cx, Y(0.2), step * 0.34, step * 0.4, 0, 0, 2 * Math.PI);
+  x.lineCap = "round";
+  for (const [path, width] of [[wire, 0.2], [lever, 0.36], [ring, 0.2]] as const) {
+    // Borde oscuro, metal y una línea de brillo.
+    for (const [color, part] of [["#5d6166", 1], ["#c9ced3", 0.72], ["#ffffff", 0.24]] as const) {
+      x.strokeStyle = color;
+      x.lineWidth = Math.max(1.3, step * width) * part;
+      x.stroke(path);
+    }
+  }
+}
+
 /**
  * Un arete colgado de su gancho. Gira sobre su propio eje y tiene el grosor de
  * una cuenta: por detrás se ve el mismo tejido, al revés.
@@ -108,28 +137,7 @@ function drawEarring(
   const bw = across * (Math.abs(cos) + 0.7 * Math.abs(sin));
   const bh = o.step * (Math.cos(o.tilt) + 0.35 * Math.sin(o.tilt));
   const row = o.step * Math.cos(o.tilt);
-  const half = (p.rows * across) / 2;
-  const r = o.step * 0.75;
-  x.strokeStyle = "#d9b465";
-  x.lineCap = "round";
-  x.lineWidth = Math.max(1, o.step * 0.13);
-  x.beginPath();
-  x.moveTo(o.cx - half * 0.55 * cos, o.top);
-  x.lineTo(o.cx, o.top - r * 1.7);
-  x.lineTo(o.cx + half * 0.55 * cos, o.top);
-  x.stroke();
-  x.lineWidth = Math.max(1.2, o.step * 0.2);
-  x.beginPath();
-  x.arc(o.cx, o.top - r * 2.1, r * 0.45, 0, 2 * Math.PI);
-  x.stroke();
-  // El gancho mira de lado cuando el arete se ve de frente.
-  const side = r * 1.5 * (Math.abs(cos) * 0.75 + 0.25);
-  x.beginPath();
-  x.moveTo(o.cx, o.top - r * 2.55);
-  x.lineTo(o.cx, o.top - r * 4);
-  x.ellipse(o.cx + side / 2, o.top - r * 4, side / 2, r * 0.9, 0, Math.PI, 2 * Math.PI);
-  x.lineTo(o.cx + side, o.top - r * 2.9);
-  x.stroke();
+  drawHook(x, o.cx, o.top, o.step, cos);
   const shade = Math.min(4, Math.round(Math.abs(sin) * 2.2 + (cos < 0 ? 1 : 0)));
   const cols = Array.from({ length: p.rows }, (_, r) => ({ r, d: (r - (p.rows - 1) / 2) * across }));
   cols.sort((a, b) => a.d * sin - b.d * sin); // de atrás hacia adelante
@@ -200,12 +208,12 @@ export function drawBracelet(
   x.clearRect(0, 0, w, h);
 
   if (p.earring) {
-    // El par completo; el gancho mide unas 5 cuentas.
+    // El par completo, con sus ganchos.
     const wide = p.rows * FIGURE_ASPECT;
-    const tall = p.length + 5;
+    const tall = p.length + HOOK;
     const fit = Math.min((h * 0.92) / tall, (w * 0.86) / (wide * 2.5 + 1));
     const step = fit * (ringOnly ? zoom : 1);
-    const top = (h - tall * step) / 2 + 4.4 * step;
+    const top = (h - tall * step) / 2 + HOOK * step;
     for (const side of [-1, 1]) {
       drawEarring(x, p, hex, {
         cx: w / 2 + side * step * (wide * 0.75 + 0.5),
