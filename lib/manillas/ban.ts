@@ -1,0 +1,91 @@
+import type { Pattern } from "./pattern";
+
+// "Ban" (Nanatsu no Taizai): pieza real, transcrita cuenta por cuenta desde
+// la foto (public/manillas/ban.jpg). Cada línea es una fila del tejido, de la
+// cabeza a los pies: 20 cuentas de ancho × 58 de largo.
+const ROWS = [
+  "VVVVVVVVVVVVVVVVVVVV",
+  "VVVVVVVVVVVVVVVVVVVV",
+  "VVVVVVVNVVVVVVVVVVVV",
+  "VVVVVVVVNNVVNVNVVVVV",
+  "VVVVNNNVNWNVNVNVVVVV",
+  "VVVVVNWNNWGNWNWNVVVV",
+  "VNNNNGWWNWWGWGWNVVVV",
+  "VVNWWGGWGWWGWGWNVNVV",
+  "VVVNWWWWWGGWGWWGNNVV",
+  "VNNGGGGWNWWGWWGNWNVV",
+  "NNWWWGWNWWWGWWGWWNVV",
+  "VVNNGWNWWNNNNGWGNVVV",
+  "VNGGNWNWNPPPPNGNNVVV",
+  "VVNNGNNGNPPPPPNNVVVV",
+  "VVVNNGNGGNPPPNNVVVVV",
+  "VVNGMPMNWRPPPRMVVVVV",
+  "VVVNMPPNPPPPPPMVVVVV",
+  "VVVVNMMPPPPPMPMVVVVV",
+  "VVVVVVBMPPWWPMVVVVVV",
+  "VVVVVVBRMPPPMMBVVVVV",
+  "VVVVVBGRRMMMBGBBBVVV",
+  "VVVVVBBRBPPBRBRRGBVV",
+  "VVVVBBRBPPPPBRRGRRBV",
+  "VVVVBRRBPMPPBRBBRGBV",
+  "VVVVBBGBMMMBRRBRRRBV",
+  "VVVVVBRBBPBBRRBRRRBV",
+  "VVVVBRBRGBGRRRBRBBVV",
+  "VVVVBRBRRBRRRBBRGBVV",
+  "VVVVVBBGRGRGRBRRRBVV",
+  "VVVVBRBBBBBBBBRRBVVV",
+  "VVVVBRMPPPPPBBRGBVVV",
+  "VVVBGMMPMPPPBRRRBVVV",
+  "VVVBRMPPPPPPBRGBVVVV",
+  "VVBRRBBBBBBBBRRBVVVV",
+  "VVBRBGRGRGBBRGBVVVVV",
+  "VMPMBRRRRRBPRRBVVVVV",
+  "VMPPBRRRRMPPPRVVVVVV",
+  "VMRBRRRRRRBPPRVVVVVV",
+  "VVRBRRRBBRRBBRBVVVVV",
+  "VVVBRRRRBBRRRGBVVVVV",
+  "VVVBRRRRBVBRRRBVVVVV",
+  "VVVVBRRRBVBRRRGBVVVV",
+  "VVVVBRRRBVBRRRRBVVVV",
+  "VVVVBRRRBVBRRRGBVVVV",
+  "VVVVBRRRBVVBRRRBVVVV",
+  "VVVVBRRRBVVBRRRRBVVV",
+  "VVVVBRRRBVVBRRRGBVVV",
+  "VVVVVBRRBVVVBRRRBVVV",
+  "VVVVVBRRBVVVBRRRBVVV",
+  "VVVVVBRRRBVVVBRRGBVV",
+  "VVVVVBRRRBVVVBRRRBVV",
+  "VVVVBRRRRBVVVVBRRBBV",
+  "VVVVBBBBBBVVVVBBBBBV",
+  "VVVBMMMMMBVVVVBMMMBV",
+  "VVBMMBBBMBVVVBMMMBBV",
+  "VVBBBBVBBBVVVBBBBBVV",
+  "VVVVVVVVVVVVVVVVVVVV",
+  "VVVVVVVVVVVVVVVVVVVV",
+];
+
+const LETTER: Record<string, string> = {
+  V: "lila",
+  N: "negro",
+  W: "hielo",
+  G: "plata",
+  P: "salmon",
+  R: "granate",
+  B: "bronce",
+  M: "cafe",
+};
+
+const palette = Object.values(LETTER);
+const letters = Object.keys(LETTER);
+
+export const BAN_PATTERN: Pattern = {
+  rows: 20,
+  length: 58,
+  repeats: false,
+  palette,
+  // El patrón se guarda "acostado" (cells[r * length + c]): r es la posición
+  // a lo ancho de la manilla y c avanza alrededor de la muñeca.
+  cells: Array.from({ length: 20 * 58 }, (_, i) =>
+    letters.indexOf(ROWS[i % 58][Math.floor(i / 58)]),
+  ),
+};

@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { drawBracelet, type HexByCode } from "@/lib/manillas/render";
+import type { Pattern } from "@/lib/manillas/pattern";
+
+// Manilla dibujada en canvas. `spin` la deja girar sola y arrastrarla.
+export function BraceletCanvas({
+  pattern,
+  hex,
+  wristCm = 16,
+  spin = false,
+  label,
+  className,
+}: {
+  pattern: Pattern;
+  hex: HexByCode;
+  wristCm?: number;
+  spin?: boolean;
+  label?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const angle = useRef(0.35);
+
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const draw = () => drawBracelet(cv, pattern, hex, { angle: angle.current, wristCm, thumb: !spin });
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(cv);
+    if (!spin) return () => ro.disconnect();
+
+    let from: number | null = null;
+    const down = (e: PointerEvent) => {
+      from = e.clientX;
+      cv.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      if (from == null) return;
+      angle.current += (e.clientX - from) / 170;
+      from = e.clientX;
+      draw();
+    };
+    const up = () => {
+      from = null;
+    };
+    cv.addEventListener("pointerdown", down);
+    cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+
+    let visible = true;
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+    });
+    io.observe(cv);
+    let frame = 0;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      let last = 0;
+      const tick = (t: number) => {
+        if (t - last > 40) {
+          if (visible && from == null) {
+            angle.current += Math.min(t - last, 80) * 0.00014;
+            draw();
+          }
+          last = t;
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      io.disconnect();
+      cv.removeEventListener("pointerdown", down);
+      cv.removeEventListener("pointermove", move);
+      cv.removeEventListener("pointerup", up);
+      cv.removeEventListener("pointercancel", up);
+    };
+  }, [pattern, hex, wristCm, spin]);
+
+  return (
+    <canvas
+      ref={ref}
+      className={className}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+    />
+  );
+}

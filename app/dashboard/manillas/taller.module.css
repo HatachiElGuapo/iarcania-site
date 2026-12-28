@@ -1,0 +1,66 @@
+/* El taller lleva la misma identidad "Joyería" que la tienda (grafito y
+   dorado), por decisión de diseño: usa las piezas de @/components/ui y acá
+   solo se repintan sus tokens, sin tocar el resto del dashboard. */
+.root {
+  --bg: #25272a; --pl: #303337; --tx: #f0ebe1; --mu: #c3beb4; --ac: #d2b27c; --on: #1d1a14; --ln: #f0ebe12e;
+  min-height: 100vh; background: var(--bg); color: var(--tx); color-scheme: dark;
+  font-family: var(--font-figtree), system-ui, sans-serif;
+}
+.root h1, .root section > div:first-child > span:first-child, .root :global(.font-display) {
+  font-family: var(--font-marcellus), Georgia, serif; font-weight: 400;
+}
+.root h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.1; color: var(--tx); }
+
+/* tokens */
+.root :global(.text-ink) { color: var(--tx); }
+.root :global(.text-ink-muted), .root :global(.text-ink-dim) { color: var(--mu); }
+.root :global(.text-accent-text) { color: var(--ac); }
+.root :global(.text-danger) { color: #ffab94; }
+.root :global(.text-success) { color: #a9d6a4; }
+.root :global(.border-line), .root :global(.border-line-strong) { border-color: var(--ln); }
+.root :global(.text-meta) { font-size: 14px; }
+.root :global(.text-body), .root article :global(.font-medium) { font-size: 16px; }
+.root label > span { font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--mu); }
+
+/* secciones abiertas, sin caja */
+.root section { background: none; border: 0; border-radius: 0; overflow: visible; }
+.root section > div { padding-inline: 0; }
+.root section > div:first-child { background: none; border-color: var(--ln); padding-block: 14px; }
+.root section > div:first-child > span:first-child { font-size: 26px; line-height: 1.1; letter-spacing: 0; text-transform: none; color: var(--tx); }
+.root section > div:first-child > span:nth-child(2):not(:global(.ml-auto)) { background: none; border: 0; font-size: 16px; padding: 0; }
+.root article > div:nth-child(2) > div:first-child > span:first-child { font-family: var(--font-marcellus), Georgia, serif; font-size: 20px; }
+.root article, .root section form { padding-inline: 0; }
+
+/* cifras */
+.kpis { gap: 24px; padding-block: 18px; border-block: 1px solid var(--ln); margin-bottom: 28px; }
+.kpis > div { background: none; border: 0; padding: 0; }
+.kpis :global(.font-display) { font-size: 34px; color: var(--tx); }
+.kpis > div > div { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--mu); }
+
+/* controles */
+.root button, .root a:global(.inline-flex), .root input:not([type="checkbox"]) { border-radius: 2px; }
+.root input:not([type="checkbox"]):not([type="color"]) { background: var(--pl); border-color: #f0ebe159; color: var(--tx); min-height: 42px; font-size: 16px; }
+.root input[type="color"] { background: var(--pl); }
+.root input[type="checkbox"] { accent-color: var(--ac); width: 18px; height: 18px; }
+.root button:global(.bg-accent) { background: var(--ac); color: var(--on); font-weight: 600; }
+.root button:global(.bg-accent):hover { background: #e2c591; }
+.root :global(.bg-surface-2):is(button, a) { background: none; border-color: #f0ebe159; color: var(--tx); }
+.root :global(.bg-surface-2):is(button, a):hover { border-color: var(--ac); }
+.root button:global(.inline-flex), .root a:global(.inline-flex) { min-height: 42px; padding-inline: 15px; font-size: 15px; }
+
+/* filtro de estados */
+.root :global(.bg-canvas):not(input) { background: none; border: 0; flex-wrap: wrap; gap: 8px; }
+.root section > div > div:global(.overflow-x-auto) { padding-inline: 0; }
+.root :global(.bg-canvas) > a { padding: 10px 14px; font-size: 15px; border: 1px solid #f0ebe159; border-radius: 2px; }
+.root :global(.bg-canvas) > a:global(.bg-surface-2) { background: #d2b27c24; border-color: var(--ac); color: var(--tx); }
+.root section p:global(.p-4) { padding-inline: 0; }
+
+/* estados */
+.root :global(.rounded-full.border.uppercase) { background: none; border-color: #f0ebe159; color: var(--mu); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.root :global(.rounded-full.text-accent-warm) { color: var(--ac); border-color: var(--ac); }
+.root :global(.rounded-full.text-success) { color: #a9d6a4; border-color: #a9d6a4; }
+
+/* confirmaciones */
+.root [role="alertdialog"] { background: #2b2e31; border-radius: 4px; }
+.root [role="alertdialog"] > div { background: none; }
+.root input::placeholder { color: #aaa59b; opacity: 1; }

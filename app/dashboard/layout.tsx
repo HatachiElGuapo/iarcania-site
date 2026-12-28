@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { auth } from "@/lib/auth";
+import { SELLER_ROLE } from "@/lib/auth.config";
 import { Wordmark } from "@/components/brand/logo";
 import { NavLinks } from "@/components/app/nav-links";
 import { getHouseholdPeople } from "@/lib/plan/household";
@@ -27,6 +28,17 @@ export default async function DashboardLayout({
 }) {
   const session = await auth();
   if (!session) redirect("/login");
+  if (session.user?.role === SELLER_ROLE) {
+    return (
+      <ToastProvider>
+        <header className="flex items-center justify-between gap-4 border-b border-line bg-surface-sunken px-4 py-3 md:px-8">
+          <span className="truncate text-xs text-ink-muted">{session.user.name ?? session.user.email}</span>
+          <LogoutButton />
+        </header>
+        <main className="min-h-screen min-w-0 bg-canvas">{children}</main>
+      </ToastProvider>
+    );
+  }
   const householdPeople = await getHouseholdPeople(session.user!.id);
 
   return (
@@ -35,7 +47,7 @@ export default async function DashboardLayout({
     <StaleActionGuard />
     <ReminderModal />
     <div className="flex min-h-screen bg-canvas">
-      <aside className="hidden w-[220px] shrink-0 flex-col border-r border-line bg-surface-sunken print:hidden md:flex">
+      <aside data-app-nav className="hidden w-[220px] shrink-0 flex-col border-r border-line bg-surface-sunken print:hidden md:flex">
         <Link
           href="/dashboard"
           aria-label="Ir al inicio"
