@@ -2,9 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { drawBracelet, type HexByCode } from "@/lib/manillas/render";
-import type { Pattern } from "@/lib/manillas/pattern";
+import { beadsAround, drawingSpan, type Pattern } from "@/lib/manillas/pattern";
+import { focusRow } from "@/lib/manillas/weave";
 
-// Manilla dibujada en canvas. `spin` la deja girar sola y arrastrarla.
+const SWAY = 0.75; // cuánto se aparta del frente una figura que se mece, en radianes
+
+// Manilla dibujada en canvas. `spin` la deja moverse sola y arrastrarla: empieza
+// con el dibujo de frente, y si ocupa solo un lado se mece para no esconderlo.
 export function BraceletCanvas({
   pattern,
   hex,
@@ -22,10 +26,23 @@ export function BraceletCanvas({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const angle = useRef(0.35);
+  const shown = useRef<string>(undefined);
 
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
+    const turn = (2 * Math.PI) / beadsAround(pattern, wristCm);
+    // Los motivos cortos se repiten: de frente siempre hay dibujo.
+    const figure = !pattern.earring && (!pattern.repeats || pattern.length >= 50);
+    const front = figure ? -focusRow(pattern) * turn : 0.35;
+    // Otra pieza empieza de frente; editar los colores de la misma no la mueve.
+    if (shown.current !== (label ?? "")) {
+      shown.current = label ?? "";
+      angle.current = front;
+    }
+    const { from: start, to: end } = drawingSpan(pattern);
+    const sways = figure && (end - start + 1) * turn < Math.PI * 1.4;
+    let way = 1;
     const draw = () => drawBracelet(cv, pattern, hex, { angle: angle.current, wristCm, thumb: !spin });
     draw();
     const ro = new ResizeObserver(draw);
@@ -62,7 +79,8 @@ export function BraceletCanvas({
       const tick = (t: number) => {
         if (t - last > 40) {
           if (visible && from == null) {
-            angle.current += Math.min(t - last, 80) * 0.00014;
+            if (sways && Math.abs(angle.current - front) > SWAY) way = angle.current > front ? -1 : 1;
+            angle.current += way * Math.min(t - last, 80) * 0.00014;
             draw();
           }
           last = t;
@@ -80,7 +98,7 @@ export function BraceletCanvas({
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
     };
-  }, [pattern, hex, wristCm, spin]);
+  }, [pattern, hex, wristCm, spin, label]);
 
   return (
     <canvas
