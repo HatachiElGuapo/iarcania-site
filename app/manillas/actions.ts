@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
+import { clientIp } from "@/lib/manillas/host";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
 import {
   MAX_QUANTITY,
@@ -126,7 +127,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     unitPrice = design.price;
   }
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "sin-ip";
+  const ip = clientIp(await headers());
   if (tooMany(ip)) return fail("Hiciste varios pedidos seguidos. Espera unos minutos e inténtalo de nuevo.");
   const [{ n }] = await db
     .select({ n: count() })

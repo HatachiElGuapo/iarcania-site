@@ -827,6 +827,12 @@ hay cobro en línea; el dinero no pasa por la app.
   (avance en `localStorage`), medidas y lector de fotos del cuaderno
   (`lib/manillas/photo.ts`, todo en el navegador). Con fotos reales el lector
   acierta entre 70 y 92 % de los cuadros; el resto se corrige a mano.
+- **`manillas.iarcania.com`** es la dirección pública de la tienda; el panel sigue
+  en `app.iarcania.com`, detrás de Cloudflare Access. Es la misma app: en ese host
+  el middleware solo abre la lista de `lib/manillas/host.ts` (tienda, invitación,
+  `/manillas/entrar` y el taller) y `lib/auth.ts` solo deja entrar cuentas
+  `vendedor`. Una ruta pública nueva hay que agregarla a esa lista. El túnel se
+  abre con `scripts/abrir-tunel-manillas.sh`; no ponerle Access.
 - Los grupos (Teen Titans, Trío monstruoso…) son una sola manilla y además cada
   personaje sale suelto (`SINGLES`, id `cuaderno-19-5`): los pequeños (hasta 16
   de ancho por 21 de alto) como aretes de $40.000, los más grandes como manilla.

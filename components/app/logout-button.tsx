@@ -7,7 +7,8 @@ import { signOut } from "next-auth/react";
 export function LogoutButton() {
   return (
     <button
-      onClick={() => signOut({ callbackUrl: "/login" })}
+      // Sin el redirect de NextAuth: usa NEXTAUTH_URL y sacaría al vendedor de la dirección de la tienda.
+      onClick={() => signOut({ redirect: false }).finally(() => { location.href = "/login"; })}
       className="text-[11px] text-ink-muted transition-colors duration-120 hover:text-danger"
     >
       Cerrar sesión
