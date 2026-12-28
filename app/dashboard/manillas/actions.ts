@@ -137,6 +137,15 @@ export async function updateDesign(fd: FormData): Promise<ActionResult> {
   return { ok: true, message: "Manilla guardada." };
 }
 
+/** Publica todas tus piezas, o las quita todas de la tienda. */
+export async function publishAll(fd: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const isPublished = fd.get("publish") === "1";
+  await db.update(braceletDesigns).set({ isPublished }).where(eq(braceletDesigns.userId, userId));
+  refresh();
+  return { ok: true, message: isPublished ? "Todas publicadas. Quita las que no quieras vender." : "Ya no hay piezas tuyas en la tienda." };
+}
+
 export async function deleteDesign(fd: FormData) {
   const userId = await requireUserId();
   await db
@@ -286,12 +295,13 @@ export async function addNotebookDesigns(): Promise<ActionResult> {
     if (newDesigns.length) {
       await tx
         .insert(braceletDesigns)
-        .values(newDesigns.map(({ id: _id, ...d }) => ({ ...d, userId })));
+        // Todas comparten created_at: sin sortOrder saldrían en cualquier orden.
+        .values(newDesigns.map(({ id: _id, ...d }, i) => ({ ...d, userId, sortOrder: designs.length + i })));
     }
   });
   refresh();
   revalidatePath("/dashboard/manillas/tejer");
-  return { ok: true, message: "Guardados en tu catálogo, sin publicar." };
+  return { ok: true, message: "Listos en tu catálogo, sin publicar todavía." };
 }
 
 const INVITE_DAYS = 7;
