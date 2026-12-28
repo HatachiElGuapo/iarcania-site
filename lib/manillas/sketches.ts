@@ -2039,7 +2039,7 @@ const SHEETS: NotebookDesign[] = [
   { id: "cuaderno-23", name: "Xayah", theme: "Videojuegos", description: "De League of Legends.", pattern: standing("xayah") },
   { id: "cuaderno-24", name: "Rakan", theme: "Videojuegos", description: "De League of Legends.", pattern: standing("rakan") },
   { id: "cuaderno-25", name: "Súper Sonic", theme: "Videojuegos", description: "El de fondo azul.", pattern: standing("sonic", "C") },
-  { id: "cuaderno-26", name: "Pelo verde y dos caritas", theme: null, description: "Tres figuras, 61 de largo.", price: 200000, pattern: column([[4, "mini"], [2, "verde"], [2, "mini"]], 61) },
+  { id: "cuaderno-26", name: "Killjoy y dos Dumbots", theme: "Videojuegos", description: "De Valorant.", price: 200000, pattern: column([[4, "mini"], [2, "verde"], [2, "mini"]], 61) },
   { id: "cuaderno-27", name: "Aretes Guacamaya", theme: "Naturaleza", description: null, price: 40000, pattern: earring("guacamaya") },
   { id: "cuaderno-28", name: "Aretes Sandía", theme: "Naturaleza", description: null, price: 40000, pattern: earring("sandia") },
   { id: "cuaderno-29", name: "Aretes Aguacate", theme: "Naturaleza", description: null, price: 40000, pattern: earring("aguacate") },
@@ -2076,7 +2076,7 @@ const SHEETS: NotebookDesign[] = [
   { id: "cuaderno-60", name: "Caja NITRO", theme: "Videojuegos", description: "De Crash Bandicoot.", price: 80000, pattern: strip("nitro") },
   { id: "cuaderno-61", name: "Caja TNT", theme: "Videojuegos", description: "De Crash Bandicoot.", price: 80000, pattern: strip("tnt") },
   { id: "cuaderno-62", name: "Panda con moño", theme: "Naturaleza", description: null, pattern: strip("panda") },
-  { id: "cuaderno-63", name: "Carita con ojos de X", theme: null, description: null, pattern: standing("caritaX") },
+  { id: "cuaderno-63", name: "Nirvana", theme: "Música", description: "El símbolo de la banda.", pattern: standing("caritaX") },
   { id: "cuaderno-64", name: "Emblema rojo y dorado", theme: null, description: null, pattern: standing("emblema", "C") },
 ];
 
@@ -2116,7 +2116,7 @@ const SINGLES: Record<string, [Name, string, string | null, string?][]> = {
     ["todoroki", "Todoroki", "De Boku no Hero."],
     ["sapito", "Sapito-chan", "De Boku no Hero."],
   ],
-  "cuaderno-26": [["verde", "Pelo verde", null], ["mini", "Carita con casco", null]],
+  "cuaderno-26": [["verde", "Killjoy", "De Valorant."], ["mini", "Dumbot", "El robot de Killjoy, de Valorant."]],
   "cuaderno-39": [["pato", "Pato", "De Gravity Falls.", "P"], ["mabel", "Mabel", "De Gravity Falls.", "P"]],
   "cuaderno-40": [["killua", "Killua", "De Hunter x Hunter."], ["gon", "Gon", "De Hunter x Hunter."]],
   "cuaderno-44": [["rickMini", "Rick de frente", "De Rick y Morty."], ["mortyMini", "Morty de frente", "De Rick y Morty."]],
