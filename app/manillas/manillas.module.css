@@ -104,6 +104,22 @@
 .join { max-width: 520px; padding-block: 60px; }
 .join form { display: grid; gap: 14px; margin-top: 24px; }
 
+.track { max-width: 760px; padding-block: 34px 70px; }
+.track canvas { aspect-ratio: 2 / 1; margin: 22px 0; border-radius: 3px; background: radial-gradient(circle at 50% 45%, #43474c, #2e3134 75%); }
+.track h2 { margin-top: 34px; }
+.track pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--pl); padding: 14px; margin: 14px 0 0; }
+.steps { list-style: none; margin: 26px 0 0; padding: 0; }
+.steps li { position: relative; padding: 0 0 20px 34px; color: var(--mu); }
+.steps li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 14px; height: 14px; border: 2px solid #f0ebe166; border-radius: 50%; background: var(--bg); z-index: 1; }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 10px; top: 14px; bottom: -8px; width: 2px; background: var(--ln); }
+.steps .done::before { border-color: var(--ac); background: var(--ac); }
+.steps .done:not(:last-child)::after { background: var(--ac); }
+.steps [aria-current] { color: var(--tx); }
+.steps [aria-current] b { font-size: 20px; font-weight: 400; font-family: var(--font-marcellus), Georgia, serif; }
+.steps [aria-current]::before { box-shadow: 0 0 0 4px #d2b27c40; }
+.steps [aria-current]::after { background: var(--ln) !important; }
+.steps b { font-weight: 400; }
+
 .closed { display: grid; place-items: center; text-align: center; padding: 24px; }
 .closed p { margin-top: 14px; color: var(--mu); }
 

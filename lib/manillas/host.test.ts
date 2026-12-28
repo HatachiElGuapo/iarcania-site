@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STORE_LOGIN, clientIp, isStoreHost, storeAccess } from "./host";
+import { STORE_LOGIN, clientIp, isStoreHost, publicOrigin, storeAccess, trackPath } from "./host";
 
 test("isStoreHost reconoce solo la dirección de la tienda", () => {
   for (const h of ["manillas.iarcania.com", "MANILLAS.iarcania.com", "manillas.iarcania.com:443", "manillas.iarcania.com."])
@@ -30,4 +30,12 @@ test("clientIp prefiere la IP que pone Cloudflare", () => {
   assert.equal(clientIp(h), "1.1.1.1");
   h.set("cf-connecting-ip", "3.3.3.3");
   assert.equal(clientIp(h), "3.3.3.3");
+});
+
+test("los enlaces para otras personas van siempre a la tienda pública", () => {
+  for (const h of ["app.iarcania.com", "manillas.iarcania.com", null]) assert.equal(publicOrigin(h), "https://manillas.iarcania.com");
+  assert.equal(publicOrigin("localhost:3000"), "http://localhost:3000");
+  assert.equal(publicOrigin("iarcania.com.otro.com"), "http://iarcania.com.otro.com");
+  assert.equal(storeAccess(trackPath("abc"), false), "ok");
+  assert.equal(storeAccess("/manillas/clave/abc", false), "ok");
 });

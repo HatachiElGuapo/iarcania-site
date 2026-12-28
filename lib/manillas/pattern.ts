@@ -134,6 +134,15 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   entregado: "Entregado",
 };
 
+/** Lo que lee el cliente en la página de su pedido. */
+export const CLIENT_STATUS: Record<OrderStatus, { title: string; text: string }> = {
+  cotizado: { title: "Recibido", text: "Ya tenemos tu pedido. Falta confirmarlo contigo por WhatsApp." },
+  confirmado: { title: "Confirmado", text: "Tu pedido está confirmado. Pronto empezamos a tejerlo." },
+  en_produccion: { title: "En producción", text: "Lo estamos tejiendo a mano, cuenta por cuenta." },
+  listo: { title: "Listo para entregar", text: "Ya está terminado. Acordemos la entrega por WhatsApp." },
+  entregado: { title: "Entregado", text: "Gracias por tu compra. ¡Que lo disfrutes!" },
+};
+
 /** Texto del botón que lleva un pedido al estado siguiente. */
 export const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
   cotizado: "Confirmar",

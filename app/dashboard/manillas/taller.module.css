@@ -32,7 +32,7 @@
 .root article, .root section form { padding-inline: 0; }
 
 /* cifras */
-.kpis { gap: 24px; padding-block: 18px; border-block: 1px solid var(--ln); margin-bottom: 28px; }
+.kpis { gap: 24px; padding-block: 0 18px; border-bottom: 1px solid var(--ln); margin-bottom: 28px; }
 .kpis > div { background: none; border: 0; padding: 0; }
 .kpis :global(.font-display) { font-size: 34px; color: var(--tx); }
 .kpis > div > div { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--mu); }
@@ -64,3 +64,12 @@
 .root [role="alertdialog"] { background: #2b2e31; border-radius: 4px; }
 .root [role="alertdialog"] > div { background: none; }
 .root input::placeholder { color: #aaa59b; opacity: 1; }
+
+/* secciones del taller */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 26px; border-bottom: 1px solid var(--ln); margin-bottom: 28px; }
+.tabs a { flex: none; padding: 12px 0; font-size: 17px; color: var(--mu); border-bottom: 2px solid transparent; }
+.tabs a:hover { color: var(--tx); }
+.tabs a[aria-current] { color: var(--tx); border-color: var(--ac); }
+.tabs a:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.todo { border: 1px solid var(--ac); border-radius: 3px; padding: 14px 16px; margin-bottom: 26px; font-size: 16px; }
+.todo a { color: var(--ac); text-decoration: underline; }

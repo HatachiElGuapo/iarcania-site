@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
-import { clientIp } from "@/lib/manillas/host";
+import { clientIp, publicOrigin, trackPath } from "@/lib/manillas/host";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
 import {
   MAX_QUANTITY,
@@ -38,7 +38,7 @@ export type OrderInput = {
 };
 
 export type OrderResult =
-  | { ok: true; number: number; message: string; whatsappUrl: string; seller: string; paymentInfo: string | null }
+  | { ok: true; number: number; trackPath: string; message: string; whatsappUrl: string; seller: string; paymentInfo: string | null }
   | { ok: false; error: string };
 
 const fail = (error: string): OrderResult => ({ ok: false, error });
@@ -127,7 +127,8 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     unitPrice = design.price;
   }
 
-  const ip = clientIp(await headers());
+  const h = await headers();
+  const ip = clientIp(h);
   if (tooMany(ip)) return fail("Hiciste varios pedidos seguidos. Espera unos minutos e inténtalo de nuevo.");
   const [{ n }] = await db
     .select({ n: count() })
@@ -154,7 +155,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
       unitPrice,
       notes,
     })
-    .returning({ number: braceletOrders.number });
+    .returning({ id: braceletOrders.id, number: braceletOrders.number });
 
   const nameOf = new Map(beads.map((b) => [b.code, b.name]));
   const message = [
@@ -164,12 +165,14 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     `Colores: ${Object.keys(countBeads(pattern, wristCm)).map((c) => nameOf.get(c) ?? c).join(", ")}`,
     ...(notes ? [`Notas: ${notes}`] : []),
     `Total: ${unitPrice == null ? "por confirmar" : priceLabel(unitPrice * quantity)}`,
+    `Cómo va: ${publicOrigin(h.get("host"))}${trackPath(order.id)}`,
   ].join("\n");
 
   revalidatePath("/dashboard/manillas");
   return {
     ok: true,
     number: order.number,
+    trackPath: trackPath(order.id),
     message,
     whatsappUrl: `https://wa.me/${shop.whatsapp ?? ""}?text=${encodeURIComponent(message)}`,
     seller: sellerLabel(shop),

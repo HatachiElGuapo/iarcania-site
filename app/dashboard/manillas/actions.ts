@@ -4,11 +4,14 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
+import { SELLER_ROLE } from "@/lib/auth.config";
 import { db } from "@/lib/db/client";
+import { users } from "@/lib/db/schema/auth";
 import {
   braceletBeads,
   braceletDesigns,
   braceletInvites,
+  braceletPasswordResets,
   braceletOrders,
   braceletShop,
 } from "@/lib/db/schema/manillas";
@@ -322,6 +325,35 @@ export async function inviteSeller(
     expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
   });
   return { ok: true, path: `/manillas/unirse/${token}` };
+}
+
+const RESET_HOURS = 24;
+
+/** Enlace de un solo uso para que un vendedor ponga una contraseña nueva. Solo lo crea quien administra. */
+export async function resetSellerPassword(
+  sellerId: string,
+): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+  const userId = await requireUserId();
+  if ((await getShop())?.userId !== userId) return { ok: false, error: "No autorizado." };
+  const [seller] = await db
+    .select({ id: users.id, role: users.role })
+    .from(braceletShop)
+    .innerJoin(users, eq(users.id, braceletShop.userId))
+    .where(eq(braceletShop.id, String(sellerId ?? "").slice(0, 40)))
+    .limit(1);
+  if (!seller) return { ok: false, error: "No encontré a ese vendedor." };
+  // Una cuenta que también entra al panel no se toca desde la tienda.
+  if (seller.role !== SELLER_ROLE) return { ok: false, error: "Esa cuenta también usa el panel: su contraseña no se cambia desde aquí." };
+  const token = randomBytes(24).toString("base64url");
+  await db.transaction(async (tx) => {
+    await tx.delete(braceletPasswordResets).where(eq(braceletPasswordResets.userId, seller.id));
+    await tx.insert(braceletPasswordResets).values({
+      userId: seller.id,
+      tokenHash: hashInvite(token),
+      expiresAt: new Date(Date.now() + RESET_HOURS * 3_600_000),
+    });
+  });
+  return { ok: true, path: `/manillas/clave/${token}` };
 }
 
 /** Pasa un diseño a otro vendedor, sin publicar. Lo hace quien administra, y solo con los suyos. */
