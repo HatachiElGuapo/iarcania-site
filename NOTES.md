@@ -792,3 +792,48 @@ definido solo en `package.json`). Por eso, para la migración
 `bill_payments.expense_id`, ambas aditivas) hay que correr `npm run
 db:migrate` a mano contra la base de producción **antes** de reconstruir el
 contenedor — el pull + rebuild por sí solo no la aplica.
+
+## Manillas: tienda pública en `/manillas` + taller en `/dashboard/manillas`
+
+Es el primer dominio con una cara pública dentro de esta app. `/manillas`
+queda fuera del matcher del middleware a propósito; mientras
+`bracelet_shop.is_open` sea `false` solo su dueño la ve (vista previa) y el
+resto lee "Muy pronto". La crea la primera cuenta que entra al taller, y esa
+cuenta la administra.
+
+Venden varias personas en la misma tienda, cada una con su cuenta. Cada fila
+de `bracelet_shop` es un vendedor; la más antigua es la de quien administra y
+su `is_open` abre o cierra toda la tienda (el de los demás solo muestra u
+oculta sus piezas). Diseños, cuentas, pedidos y costos se filtran por
+`user_id`: el pedido y los datos de pago son siempre del dueño de la pieza. No
+hay cobro en línea; el dinero no pasa por la app.
+
+- Se entra a vender con un enlace de `/manillas/unirse/<token>` (un uso, 7 días,
+  en la base solo queda el hash). Crea una cuenta con `role = "vendedor"`, que
+  `authConfig.authorized` encierra en `/dashboard/manillas`. Una ruta privada
+  nueva fuera de `/dashboard` hay que sumarla al matcher de `middleware.ts`.
+- `0060_manillas_vendedores.sql` también es aditiva y va después de la 0059. Sin
+  ella `/manillas` falla, porque el código ya lee sus columnas.
+
+- La migración `0059_manillas.sql` es aditiva (cuatro tablas `bracelet_*`) y
+  hay que correrla a mano, como las demás, antes de reconstruir el contenedor.
+- `app/manillas/actions.ts` la puede llamar cualquiera: valida el patrón,
+  calcula el precio en el servidor y limita los pedidos por IP (en memoria) y
+  por hora (en la base). El límite por IP confía en `x-forwarded-for`.
+- Las cuentas se descuentan al pasar un pedido a "En producción", y no
+  vuelven si el pedido se elimina.
+- Precio nulo = "Precio por confirmar"; nunca se inventa.
+- `/dashboard/manillas/tejer` es la mesa de tejido: manilla en 3D, guía por filas
+  (avance en `localStorage`), medidas y lector de fotos del cuaderno
+  (`lib/manillas/photo.ts`, todo en el navegador). Con fotos reales el lector
+  acierta entre 70 y 92 % de los cuadros; el resto se corrige a mano.
+- Los grupos (Teen Titans, Trío monstruoso…) son una sola manilla y además cada
+  personaje sale suelto (`SINGLES`, id `cuaderno-19-5`): los pequeños (hasta 16
+  de ancho por 21 de alto) como aretes de $40.000, los más grandes como manilla.
+- `lib/manillas/sketches.ts` son diseños del cuaderno transcritos a mano. Se ven
+  en la mesa y se guardan en la base solo con el botón "Guardar en mi catálogo".
+- `pattern.repeats` también dice cómo va el dibujo: `true` = acostado, a lo largo
+  (letras, bandas); `false` = figura de pie. El aro y la cuadrícula de tejer giran
+  uno u otro para que nada salga en espejo.
+- `pattern.earring` = aretes: se dibujan colgando, sin talla de muñeca, y sus
+  cuentas y su precio son por par. Un pedido de aretes guarda `wrist_cm` sin usarlo.

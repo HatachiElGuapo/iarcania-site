@@ -27,3 +27,4 @@ export * from "./marco";
 export * from "./plan";
 export * from "./reminders";
 export * from "./prospeccion";
+export * from "./manillas";

@@ -414,6 +414,20 @@
       "when": 1797388329459,
       "tag": "0058_nebulous_kat_farrell",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798334434614,
+      "tag": "0059_manillas",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798347137959,
+      "tag": "0060_manillas_vendedores",
+      "breakpoints": true
     }
   ]
 }
