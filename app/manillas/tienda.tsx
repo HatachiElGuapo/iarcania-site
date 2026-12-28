@@ -188,12 +188,20 @@ function Catalogo({
   const [photo, setPhoto] = useState(false);
   const [theme, setTheme] = useState<string | null>(null);
   const [sellerId, setSellerId] = useState<string | null>(null);
+  const [kind, setKind] = useState<"manillas" | "aretes" | null>(null);
   const [wristCm, setWristCm] = useState(16);
   const design = designs.find((d) => d.id === id) ?? designs[0];
   const { hex, codes, name: sellerName } = stallOf(stalls, design?.sellerId ?? "");
   const combos = useMemo(() => (design ? colorways(design.pattern, codes) : []), [design, codes]);
   const several = stalls.length > 1;
   const themes = [...new Set(designs.flatMap((d) => (d.theme ? [d.theme] : [])))];
+  const bothKinds = new Set(designs.map((d) => !!d.pattern.earring)).size > 1;
+  const visible = designs.filter(
+    (d) =>
+      (!theme || d.theme === theme) &&
+      (!sellerId || d.sellerId === sellerId) &&
+      (!kind || (kind === "aretes") === !!d.pattern.earring),
+  );
 
   if (!design) {
     return (
@@ -295,6 +303,15 @@ function Catalogo({
                   ))}
                 </div>
               )}
+              {bothKinds && (
+                <div className={s.bar} role="group" aria-label="Filtrar por tipo">
+                  {([[null, "Todo"], ["manillas", "Manillas"], ["aretes", "Aretes"]] as const).map(([k, text]) => (
+                    <button key={text} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
               {themes.length > 1 && (
                 <div className={s.bar} role="group" aria-label="Filtrar por tema">
                   {[null, ...themes].map((t) => (
@@ -306,9 +323,7 @@ function Catalogo({
               )}
             </div>
             <div className={s.grid}>
-              {designs
-                .filter((d) => (!theme || d.theme === theme) && (!sellerId || d.sellerId === sellerId))
-                .map((d) => (
+              {visible.map((d) => (
                   <button
                     key={d.id}
                     type="button"
@@ -327,6 +342,7 @@ function Catalogo({
                   </button>
                 ))}
             </div>
+            {visible.length === 0 && <p className={s.sub}>No hay piezas de este tipo en ese tema.</p>}
           </section>
         )}
       </div>

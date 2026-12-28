@@ -5,6 +5,7 @@ import {
   countBeads,
   customPrice,
   designPriceLabel,
+  drawingSpan,
   isRecolor,
   nextStatus,
   parseMoney,
@@ -99,4 +100,10 @@ test("sin precio propio, una manilla con figura muestra el rango; aretes y motiv
   assert.equal(designPriceLabel(null, { ...BAN_PATTERN, earring: true }), "Precio por confirmar");
   assert.equal(designPriceLabel(null, { ...BAN_PATTERN, repeats: true }), range);
   assert.equal(designPriceLabel(null, { ...BAN_PATTERN, repeats: true, length: 20 }), "Precio por confirmar");
+});
+
+test("drawingSpan salta el fondo de las puntas", () => {
+  const p = { rows: 2, length: 5, repeats: false, palette: ["B", "N"], cells: [0, 0, 1, 0, 0, 0, 0, 0, 1, 0] };
+  assert.deepEqual(drawingSpan(p), { from: 2, to: 3 });
+  assert.deepEqual(drawingSpan({ ...p, cells: p.cells.map(() => 0) }), { from: 4, to: 4 });
 });

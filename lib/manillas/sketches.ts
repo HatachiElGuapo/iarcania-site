@@ -2039,7 +2039,7 @@ const SHEETS: NotebookDesign[] = [
   { id: "cuaderno-23", name: "Xayah", theme: "Videojuegos", description: "De League of Legends.", pattern: standing("xayah") },
   { id: "cuaderno-24", name: "Rakan", theme: "Videojuegos", description: "De League of Legends.", pattern: standing("rakan") },
   { id: "cuaderno-25", name: "Súper Sonic", theme: "Videojuegos", description: "El de fondo azul.", pattern: standing("sonic", "C") },
-  { id: "cuaderno-26", name: "Pelo verde y dos caritas", theme: null, description: "Tres figuras, 61 de largo.", pattern: column([[4, "mini"], [2, "verde"], [2, "mini"]], 61) },
+  { id: "cuaderno-26", name: "Pelo verde y dos caritas", theme: null, description: "Tres figuras, 61 de largo.", price: 200000, pattern: column([[4, "mini"], [2, "verde"], [2, "mini"]], 61) },
   { id: "cuaderno-27", name: "Aretes Guacamaya", theme: "Naturaleza", description: null, price: 40000, pattern: earring("guacamaya") },
   { id: "cuaderno-28", name: "Aretes Sandía", theme: "Naturaleza", description: null, price: 40000, pattern: earring("sandia") },
   { id: "cuaderno-29", name: "Aretes Aguacate", theme: "Naturaleza", description: null, price: 40000, pattern: earring("aguacate") },
@@ -2061,7 +2061,7 @@ const SHEETS: NotebookDesign[] = [
   { id: "cuaderno-45", name: "Magos", theme: "Videojuegos", description: "Mago rojo y mago negro.", pattern: column([[3, "magoRojo"], [2, "magoNegro"]], 58) },
   { id: "cuaderno-46", name: "Naruto", theme: "Anime", description: null, pattern: standing("naruto") },
   { id: "cuaderno-47", name: "Jiraiya", theme: "Anime", description: "De Naruto.", pattern: standing("jiraiya", "U") },
-  { id: "cuaderno-48", name: "Honguitos", theme: null, description: null, pattern: column([[9, "hongoRojo"], [8, "hongo"]], 58, "O") },
+  { id: "cuaderno-48", name: "Honguitos", theme: "Videojuegos", description: "El de Samus y el de Pokémon.", pattern: column([[9, "hongoRojo"], [8, "hongo"]], 58, "O") },
   { id: "cuaderno-49", name: "Coco", theme: null, description: "Gato negro con su nombre.", pattern: column([[8, "coco"], [4, "cocoLetras"]], 57, "C") },
   { id: "cuaderno-50", name: "AC/DC", theme: "Música", description: "Letras góticas.", price: 80000, pattern: strip("acdc") },
   { id: "cuaderno-51", name: "Meliodas", theme: "Anime", description: "De Nanatsu no Taizai.", pattern: standing("meliodas") },
@@ -2121,7 +2121,7 @@ const SINGLES: Record<string, [Name, string, string | null, string?][]> = {
   "cuaderno-40": [["killua", "Killua", "De Hunter x Hunter."], ["gon", "Gon", "De Hunter x Hunter."]],
   "cuaderno-44": [["rickMini", "Rick de frente", "De Rick y Morty."], ["mortyMini", "Morty de frente", "De Rick y Morty."]],
   "cuaderno-45": [["magoRojo", "Mago rojo", null], ["magoNegro", "Mago negro", null]],
-  "cuaderno-48": [["hongoRojo", "Honguito con visor", null, "O"], ["hongo", "Honguito rojo", null, "O"]],
+  "cuaderno-48": [["hongoRojo", "Honguito Samus", null, "O"], ["hongo", "Honguito Pokémon", null, "O"]],
   "cuaderno-54": [
     ["reyHelado", "Rey Helado", "De Hora de Aventura.", "R"],
     ["finn", "Finn", "De Hora de Aventura.", "R"],
@@ -2130,14 +2130,17 @@ const SINGLES: Record<string, [Name, string, string | null, string?][]> = {
   ],
 };
 
+/** Precio de una manilla según cuántos personajes lleva. */
+const figurePrice = (figures: number) => (figures >= 3 ? 200_000 : figures === 2 ? 150_000 : 100_000);
+
 /** Las hojas del cuaderno, cada grupo seguido de sus personajes sueltos ("cuaderno-19-1"…). */
 export const NOTEBOOK_DESIGNS: NotebookDesign[] = SHEETS.flatMap((d) => [
-  d,
+  { ...d, price: d.price ?? figurePrice(SINGLES[d.id]?.length ?? 1) },
   ...(SINGLES[d.id] ?? []).map(([figure, name, description, back], i) => {
     const base = { id: `${d.id}-${i + 1}`, theme: d.theme, description };
     return isSmall(figure)
       ? { ...base, name: `Aretes ${name}`, price: EARRING_PRICE, pattern: earring(figure) }
-      : { ...base, name, pattern: standing(figure, back) };
+      : { ...base, name, price: figurePrice(1), pattern: standing(figure, back) };
   }),
 ]);
 

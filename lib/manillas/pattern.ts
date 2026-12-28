@@ -44,6 +44,16 @@ export function countBeads(p: Pattern, wristCm: number): Record<string, number> 
   return out;
 }
 
+/** Dónde empieza y termina el dibujo a lo largo del tejido, sin el fondo de las puntas. */
+export function drawingSpan(p: Pattern): { from: number; to: number } {
+  const plain = (c: number) => Array.from({ length: p.rows }, (_, r) => p.cells[r * p.length + c]).every((x) => x === p.cells[0]);
+  let from = 0;
+  let to = p.length - 1;
+  while (from < to && plain(from)) from++;
+  while (to > from && plain(to)) to--;
+  return { from, to };
+}
+
 export type PriceRule = { basePrice: number | null; beadPrice: number | null };
 
 /** Precio de un diseño propio; null = "por confirmar" (la tienda no lo inventa). */

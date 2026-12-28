@@ -1,4 +1,4 @@
-import { beadsAround, type Pattern } from "./pattern";
+import { beadsAround, drawingSpan, type Pattern } from "./pattern";
 
 // Dibujo de las manillas en <canvas> (solo navegador). Cada cuenta es una
 // imagen pequeña de vidrio, pre-pintada por color y nivel de luz, que se
@@ -149,6 +149,22 @@ function drawEarring(
   }
 }
 
+/**
+ * Muestra de una figura corta: el tejido de cerca, centrado en el dibujo. Las
+ * puntas siguen más allá del borde, porque ahí solo hay fondo.
+ */
+function drawCloseup(x: CanvasRenderingContext2D, p: Pattern, hex: HexByCode, w: number, h: number, dpr: number) {
+  const { from, to } = drawingSpan(p);
+  const step = Math.min(h / (to - from + 5), (w * 0.8) / (p.rows * FIGURE_ASPECT));
+  const { canvas, width } = flat(p, hex, step * p.length, dpr);
+  const tall = step * p.length;
+  const top = Math.min(0, Math.max(h - tall, h / 2 - ((from + to + 1) / 2) * step));
+  x.drawImage(canvas, (w - width) / 2, top, width, tall);
+}
+
+const SHORT_FIGURE = 40; // hasta aquí un dibujo se muestra de cerca
+const TINY = 140; //        más angosto que esto solo cabe el tejido
+
 export const DEFAULT_TILT = 0.46;
 
 export function drawBracelet(
@@ -170,7 +186,9 @@ export function drawBracelet(
   if (!w || !h) return;
   // En miniaturas cada cuenta mide 1-2 px: se dibuja al triple y el navegador
   // reduce, para que no salgan rayas entre cuentas.
-  const dpr = Math.min(window.devicePixelRatio || 1, 2) * (h < 200 ? 3 : 1);
+  // Con tope: el catálogo pone cientos de muestras juntas en un celular.
+  const screen = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = h < 200 ? Math.min(screen * 3, w < TINY ? 6 : 3) : screen;
   const pw = Math.round(w * dpr);
   const ph = Math.round(h * dpr);
   if (cv.width !== pw || cv.height !== ph) {
@@ -201,18 +219,30 @@ export function drawBracelet(
     return;
   }
 
+  const standing = !p.repeats && !ringOnly;
+  if (thumb && standing) {
+    const { from, to } = drawingSpan(p);
+    if (w >= TINY && to - from < SHORT_FIGURE) return drawCloseup(x, p, hex, w, h, dpr);
+  }
+  // En la muestra, el centro del dibujo mira al frente.
+  if (thumb && p.repeats && p.length >= 50) {
+    const { from, to } = drawingSpan(p);
+    angle = (-Math.PI * (from + to)) / beadsAround(p, wristCm);
+  }
+
   let cx = w / 2;
   let room = w;
-  if (!p.repeats && !ringOnly) {
+  if (standing) {
     // Figura: el tejido completo, estirado, y al lado la manilla puesta.
-    const fh = h * (thumb ? 0.98 : 0.94);
+    const fh = h * (thumb ? (w < TINY ? 0.98 : 0.88) : 0.94);
     const { canvas, width: fw } = flat(p, hex, fh, dpr);
-    if (thumb) {
+    if (thumb && w < TINY) {
       x.drawImage(canvas, (w - fw) / 2, (h - fh) / 2, fw, fh);
       return;
     }
     const gap = w * 0.05;
-    room = Math.min(w - fw - gap, h * 0.95);
+    const side = thumb ? w * 0.05 : 0;
+    room = Math.min(w - 2 * side - fw - gap, h * 0.95);
     const left = (w - fw - gap - room) / 2;
     x.save();
     x.shadowColor = "#000a";
