@@ -20,6 +20,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { BraceletCanvas } from "@/components/manillas/bracelet-canvas";
 import { getBeads, getSellerShop, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
+import { NOTEBOOK_DESIGNS } from "@/lib/manillas/sketches";
 import {
   NEXT_LABEL,
   ORDER_FLOW,
@@ -35,11 +36,13 @@ import { ActionForm } from "./action-form";
 import { Invitar } from "./invitar";
 import {
   addBead,
+  addNotebookDesigns,
   advanceOrder,
   createShop,
   deleteDesign,
   deleteOrder,
   giveDesign,
+  publishAll,
   removeSeller,
   setBeadStock,
   setOrderPrice,
@@ -95,7 +98,7 @@ export default async function ManillasTallerPage({
   }
 
   const isMain = main.id === shop.id;
-  const [beads, designs, orders, others] = await Promise.all([
+  const [beads, designs, orders, others, saved] = await Promise.all([
     getBeads(userId),
     db
       .select()
@@ -115,9 +118,14 @@ export default async function ManillasTallerPage({
           .where(ne(braceletShop.id, main.id))
           .orderBy(asc(braceletShop.createdAt))
       : [],
+    // De cualquier vendedor: los que ya pasaste a otra persona no vuelven a salir.
+    isMain ? db.select({ name: braceletDesigns.name }).from(braceletDesigns) : [],
   ]);
 
   const hex = Object.fromEntries(beads.map((b) => [b.code, b.hex]));
+  const savedNames = new Set(saved.map((d) => d.name));
+  const fromNotebook = isMain ? NOTEBOOK_DESIGNS.filter((d) => !savedNames.has(d.name)).length : 0;
+  const allPublished = designs.every((d) => d.isPublished);
   const active = orders.filter((o) => o.status !== "entregado");
   const delivered = orders.filter((o) => o.status === "entregado");
   const filter = ORDER_FLOW.find((st) => st === estado);
@@ -270,6 +278,21 @@ export default async function ManillasTallerPage({
             {designs.length === 0 && (
               <p className="p-4 text-body text-ink-muted">Diseña una manilla en la tienda y guárdala en el taller.</p>
             )}
+            {(fromNotebook > 0 || designs.length > 1) && (
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3.5">
+                {fromNotebook > 0 && (
+                  <ActionForm action={addNotebookDesigns} submitLabel={`Traer los diseños de mi cuaderno (${fromNotebook})`} variant="primary" />
+                )}
+                {designs.length > 1 && (
+                  <ActionForm
+                    action={publishAll}
+                    hidden={{ publish: allPublished ? "0" : "1" }}
+                    submitLabel={allPublished ? "Quitar todos de la tienda" : "Publicar todos"}
+                    variant={fromNotebook > 0 || allPublished ? "secondary" : "primary"}
+                  />
+                )}
+              </div>
+            )}
             {designs.map((d) => (
               <article key={d.id} className="flex flex-wrap gap-3 border-b border-line p-3.5 last:border-b-0">
                 <BraceletCanvas pattern={d.pattern} hex={hex} className="h-[110px] w-[96px] shrink-0" />
@@ -293,7 +316,7 @@ export default async function ManillasTallerPage({
                       <Input name="description" defaultValue={d.description ?? ""} maxLength={200} className="w-full" />
                     </Labeled>
                     <label className="mr-auto flex items-center gap-2 py-2 text-body text-ink-muted">
-                      <input type="checkbox" name="isPublished" defaultChecked={d.isPublished} className="accent-accent" />
+                      <input key={String(d.isPublished)} type="checkbox" name="isPublished" defaultChecked={d.isPublished} className="accent-accent" />
                       Publicada en la tienda
                     </label>
                   </ActionForm>
