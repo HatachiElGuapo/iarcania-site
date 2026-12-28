@@ -8,7 +8,7 @@ import { SELLER_ROLE } from "@/lib/auth.config";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
 import { braceletBeads, braceletInvites, braceletShop } from "@/lib/db/schema/manillas";
-import { findInvite } from "@/lib/manillas/invites";
+import { findInvite, passwordError } from "@/lib/manillas/invites";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
 import { getSellerShop } from "@/lib/manillas/shop";
 
@@ -29,9 +29,8 @@ export async function joinShop(input: { token: string; email: string; password: 
   if (!currentId) {
     const password = String(input.password ?? "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) return fail("Revisa tu correo.");
-    // bcrypt solo mira los primeros 72 bytes.
-    if (password.length < 8) return fail("La contraseña debe tener al menos 8 caracteres.");
-    if (Buffer.byteLength(password) > 72) return fail("La contraseña es muy larga.");
+    const weak = passwordError(password);
+    if (weak) return fail(weak);
     const [taken] = await db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
     if (taken) return fail("Ese correo ya tiene cuenta. Entra con ella y vuelve a abrir este enlace.");
     passwordHash = await bcrypt.hash(password, 10);

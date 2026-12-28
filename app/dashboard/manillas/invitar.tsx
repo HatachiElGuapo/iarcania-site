@@ -2,11 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { Button, Input } from "@/components/ui";
-import { STORE_HOST } from "@/lib/manillas/host";
+import { publicOrigin } from "@/lib/manillas/host";
 import { inviteSeller } from "./actions";
-
-/** El panel está detrás de Cloudflare Access: en línea, la invitación va por la dirección de la tienda. */
-const origin = () => (location.hostname.endsWith(".iarcania.com") ? `https://${STORE_HOST}` : location.origin);
 
 /** Genera el enlace para que otra persona venda en la tienda con su propia cuenta. */
 export function Invitar() {
@@ -28,7 +25,7 @@ export function Invitar() {
             try {
               const r = await inviteSeller(name);
               setError(r.ok ? null : r.error);
-              if (r.ok) setLink(origin() + r.path);
+              if (r.ok) setLink(publicOrigin(location.host) + r.path);
             } catch {
               setError("No se pudo crear la invitación. Inténtalo de nuevo.");
             }

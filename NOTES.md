@@ -833,6 +833,11 @@ hay cobro en línea; el dinero no pasa por la app.
   `/manillas/entrar` y el taller) y `lib/auth.ts` solo deja entrar cuentas
   `vendedor`. Una ruta pública nueva hay que agregarla a esa lista. El túnel se
   abre con `scripts/abrir-tunel-manillas.sh`; no ponerle Access.
+- Los clientes no tienen cuenta (decisión): cada pedido tiene su enlace privado,
+  `/manillas/pedido/<id>`, que va en el mensaje de WhatsApp. No muestra teléfono ni notas.
+- La app no envía correos. Si un vendedor olvida su contraseña, quien administra
+  crea un enlace de un solo uso (24 h) en Vendedores → «Nueva contraseña»; solo
+  sirve para cuentas `vendedor`.
 - Los grupos (Teen Titans, Trío monstruoso…) son una sola manilla y además cada
   personaje sale suelto (`SINGLES`, id `cuaderno-19-5`): los pequeños (hasta 16
   de ancho por 21 de alto) como aretes de $40.000, los más grandes como manilla.

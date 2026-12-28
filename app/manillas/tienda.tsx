@@ -686,6 +686,10 @@ function Pedido({ asking, onClose }: { asking: Asking; onClose: () => void }) {
             </>
           )}
           <pre>{result.message}</pre>
+          <p className={s.sub}>
+            <a className={s.accent} href={result.trackPath} target="_blank" rel="noopener">Ver cómo va mi pedido</a>. Guarda ese
+            enlace: es solo tuyo y también va en el mensaje.
+          </p>
           <div className={s.bar}>
             <a className={s.go} href={result.whatsappUrl} target="_blank" rel="noopener">Abrir WhatsApp</a>
             <button

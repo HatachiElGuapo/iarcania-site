@@ -57,6 +57,19 @@ export const braceletInvites = pgTable("bracelet_invites", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Enlace de un solo uso para que un vendedor ponga una contraseña nueva. Aparte de las
+ * invitaciones a propósito: un enlace nunca puede servir para lo otro. */
+export const braceletPasswordResets = pgTable("bracelet_password_resets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id") // la cuenta que cambia de contraseña
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const braceletBeads = pgTable(
   "bracelet_beads",
   {
