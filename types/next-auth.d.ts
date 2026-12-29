@@ -2,6 +2,8 @@ import type { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
   interface Session {
+    /** Solo en la sesión de libros.iarcania.com, que no trae `user`. */
+    bookstoreUserId?: string;
     user: {
       id: string;
       role?: string;

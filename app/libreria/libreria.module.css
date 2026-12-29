@@ -65,7 +65,14 @@
 .info h2 { margin-bottom: 18px; }
 .root .info p + p { margin-top: 12px; }
 .about { white-space: pre-line; overflow-wrap: anywhere; }
-.footer { padding-block: 26px; font-size: 15px; }
+.footer { padding-block: 26px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px 26px; justify-content: space-between; }
+.footer a, .closed a, .login a { text-decoration: underline; text-underline-offset: 4px; display: inline-block; padding-block: 8px; }
+
+.login { width: 100%; max-width: 420px; margin: auto; padding: clamp(40px, 12vh, 120px) 16px; }
+.login form { display: grid; gap: 16px; margin: 28px 0 18px; }
+.login label { display: grid; gap: 6px; font-size: 15px; }
+.login h1 { font-size: clamp(40px, 8vw, 56px); margin-bottom: 14px; }
+.root .error { color: #ffb4a4; }
 
 .bag { border: 0; margin: 0 0 0 auto; width: min(470px, 100vw); max-width: none; height: 100dvh; max-height: none; padding: 0; background: var(--bg); color: var(--ink); overflow: auto; }
 .bag::backdrop { background: #000a; }

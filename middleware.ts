@@ -1,7 +1,8 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { SELLER_ROLE, authConfig } from "@/lib/auth.config";
-import { booksAccess, isBooksHost } from "@/lib/libreria/host";
+import { BOOKS_HOST, BOOKS_LOGIN, booksAccess, isBooksHost } from "@/lib/libreria/host";
+import { isLibrarian } from "@/lib/libreria/session";
 import { STORE_HOST, isStoreHost, storeAccess } from "@/lib/manillas/host";
 
 const panel = NextAuth(authConfig).auth as unknown as (req: NextRequest, ev: NextFetchEvent) => Promise<Response>;
@@ -16,6 +17,11 @@ const store = NextAuth({ ...authConfig, callbacks: { ...authConfig.callbacks, au
   return NextResponse.redirect(`https://${STORE_HOST}${access.redirect}`);
 }) as unknown as (req: NextRequest, ev: NextFetchEvent) => Promise<Response>;
 
+// El panel de la librería en su dirección pública: solo con la sesión que se abre ahí.
+const books = NextAuth({ ...authConfig, callbacks: { ...authConfig.callbacks, authorized: undefined } }).auth((req) =>
+  isLibrarian(req.auth) ? NextResponse.next() : NextResponse.redirect(`https://${BOOKS_HOST}${BOOKS_LOGIN}`, 303),
+) as unknown as (req: NextRequest, ev: NextFetchEvent) => Promise<Response>;
+
 // Las rutas /api solo se filtran para las cuentas de vendedor (ver authorized).
 const PANEL_PATHS = /^\/(dashboard|api\/scripts|api\/plan)(\/|$)|^\/api\/scan-receipt$/;
 
@@ -24,6 +30,8 @@ export default function middleware(req: NextRequest, ev: NextFetchEvent) {
     const access = booksAccess(req.method, req.nextUrl.pathname);
     if (access === "ok") return NextResponse.next();
     if (access === "no") return new NextResponse("No encontrado", { status: 404 });
+    if (access === "panel") return books(req, ev);
+    if ("redirect" in access) return NextResponse.redirect(`https://${BOOKS_HOST}${access.redirect}`);
     return NextResponse.rewrite(new URL(access.rewrite, req.url));
   }
   if (isStoreHost(req.headers.get("host"))) return store(req, ev);

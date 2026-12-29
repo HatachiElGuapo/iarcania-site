@@ -9,7 +9,7 @@ CFG=/etc/cloudflared/config.yml
 
 ver() { curl -s -o /dev/null -m 15 -w '%{http_code}' -H "Host: $H" "http://localhost:3001$1" || true; }
 [ "$(ver /)" = 200 ] || { echo "ALTO: la librería no responde. No cambié nada."; exit 1; }
-for p in /dashboard /dashboard/libreria /manillas /login /api/plan/hoy-texto /api/scripts/ai; do
+for p in /dashboard /dashboard/dinero /manillas /api/plan/hoy-texto /api/scripts/ai; do
   [ "$(ver "$p")" = 404 ] || { echo "ALTO: $p se alcanza desde $H. No cambié nada."; exit 1; }
 done
 echo "El panel no se ve desde $H"

@@ -3,13 +3,20 @@
 
 export const BOOKS_HOST = "libros.iarcania.com";
 const PAGE = "/libreria";
+export const BOOKS_LOGIN = "/libreria/entrar";
+export const BOOKS_PANEL = "/dashboard/libreria";
 
 export const isBooksHost = (host: string | null | undefined) =>
   !!host && host.toLowerCase().replace(/\.?(:\d+)?$/, "") === BOOKS_HOST;
 
-/** Qué hacer con una petición a la dirección de la librería. Solo lectura: por ahí no entra ninguna Server Action. */
-export function booksAccess(method: string, path: string): "ok" | "no" | { rewrite: string } {
+/** Qué hacer con una petición a la dirección de la librería. "panel" = solo con la sesión de la librería. */
+export function booksAccess(method: string, path: string): "ok" | "no" | "panel" | { rewrite: string } | { redirect: string } {
+  if (path === BOOKS_PANEL) return "panel";
+  if (path.startsWith("/api/auth/")) return "ok";
+  // De aquí en adelante solo se lee: una Server Action no entra por la página pública.
   if (method !== "GET" && method !== "HEAD") return "no";
   if (path === "/") return { rewrite: PAGE };
+  if (path === "/entrar") return { rewrite: BOOKS_LOGIN };
+  if (path === "/login") return { redirect: BOOKS_LOGIN };
   return path === PAGE || path.startsWith(PAGE + "/") || path.startsWith("/icons/") ? "ok" : "no";
 }

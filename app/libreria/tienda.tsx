@@ -185,7 +185,10 @@ export function Tienda({
           </div>
         </section>
       </main>
-      <footer className={`${s.in} ${s.footer}`}>Librería, Colombia</footer>
+      <footer className={`${s.in} ${s.footer}`}>
+        <span>Librería, Colombia</span>
+        <a href="/libreria/entrar">Administrar</a>
+      </footer>
 
       <dialog
         ref={dialog}

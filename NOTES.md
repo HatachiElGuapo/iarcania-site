@@ -852,8 +852,12 @@ hay cobro en línea; el dinero no pasa por la app.
 ## Librería: página pública en `/libreria` + panel en `/dashboard/libreria`
 
 - `libros.iarcania.com` es la dirección pública. En ese host el middleware solo abre
-  lo que dice `lib/libreria/host.ts`: la página, sus fotos y nada más (solo GET). El
-  túnel se abre con `scripts/abrir-tunel-libros.sh`; no ponerle Access.
+  lo que dice `lib/libreria/host.ts`: la página, sus fotos, la entrada y el panel de la
+  librería. El túnel se abre con `scripts/abrir-tunel-libros.sh`; no ponerle Access.
+- Su dueño la maneja también desde ahí (`/entrar`), con el correo y la contraseña del panel.
+  Esa sesión lleva `bookstoreUserId` y `user: undefined` (escrito a propósito: si falta la
+  clave, `auth()` la rellena con el token), así que no sirve para nada más del panel. No
+  ponerle `user`: app.iarcania.com está detrás de Access y esta dirección no.
 - Los libros (título, precio, resumen, estado) están en `lib/libreria/books.json` y sus
   fotos en `public/libreria/`. Cambiar un precio es editar el JSON y desplegar. En la base
   (`bookstore`, migración `0062_libreria.sql`, aditiva y a mano) solo va el WhatsApp, el
