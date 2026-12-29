@@ -848,3 +848,16 @@ hay cobro en línea; el dinero no pasa por la app.
   uno u otro para que nada salga en espejo.
 - `pattern.earring` = aretes: se dibujan colgando, sin talla de muñeca, y sus
   cuentas y su precio son por par. Un pedido de aretes guarda `wrist_cm` sin usarlo.
+
+## Librería: página pública en `/libreria` + panel en `/dashboard/libreria`
+
+- `libros.iarcania.com` es la dirección pública. En ese host el middleware solo abre
+  lo que dice `lib/libreria/host.ts`: la página, sus fotos y nada más (solo GET). El
+  túnel se abre con `scripts/abrir-tunel-libros.sh`; no ponerle Access.
+- Los libros (título, precio, resumen, estado) están en `lib/libreria/books.json` y sus
+  fotos en `public/libreria/`. Cambiar un precio es editar el JSON y desplegar. En la base
+  (`bookstore`, migración `0062_libreria.sql`, aditiva y a mano) solo va el WhatsApp, el
+  texto «Sobre la librería», si está abierta y cuáles se vendieron.
+- No confundir con `/dashboard/libros` y `lib/db/schema/libros.ts`: es la lista personal de lectura.
+- Hay un ejemplar de cada libro: la bolsa no tiene cantidades. `keep` = se muestra, pero no se vende.
+- Precio mínimo decidido por quien vende: $25.000. Precio nulo = «Precio por confirmar»; nunca se inventa.
