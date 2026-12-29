@@ -28,3 +28,4 @@ export * from "./plan";
 export * from "./reminders";
 export * from "./prospeccion";
 export * from "./manillas";
+export * from "./libreria";

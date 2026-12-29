@@ -1,0 +1,78 @@
+import { redirect } from "next/navigation";
+import { ActionForm } from "@/app/dashboard/manillas/action-form";
+import { Badge, Button, Card, EmptyState, Input, Labeled, PageHeader, Textarea } from "@/components/ui";
+import { auth } from "@/lib/auth";
+import { BOOKS, bookState, cop } from "@/lib/libreria/books";
+import { getBookstore } from "@/lib/libreria/shop";
+import { saveBookstore, setBookSold, setBookstoreOpen } from "./actions";
+
+export default async function LibreriaPanelPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+  const shop = await getBookstore();
+  if (shop && shop.userId !== session.user.id) {
+    return (
+      <div className="p-4 pb-28 md:p-8">
+        <PageHeader title="Librería" />
+        <EmptyState icon="📚">La administra otra cuenta.</EmptyState>
+      </div>
+    );
+  }
+  const sold = shop?.sold ?? [];
+  const forSale = BOOKS.filter((b) => !b.keep);
+  const left = forSale.filter((b) => bookState(b, sold) === "venta").length;
+
+  return (
+    <div className="p-4 pb-28 md:p-8">
+      <PageHeader
+        title="Librería"
+        subtitle={`A la venta: ${left} · Vendidos: ${forSale.length - left}`}
+        actions={
+          shop && (
+            <>
+              <Badge tone={shop.isOpen ? "success" : "neutral"}>{shop.isOpen ? "Abierta" : "Cerrada"}</Badge>
+              <Button href="/libreria" variant="secondary" size="sm">Ver librería</Button>
+              <ActionForm
+                action={setBookstoreOpen}
+                hidden={{ open: shop.isOpen ? "0" : "1" }}
+                submitLabel={shop.isOpen ? "Cerrar librería" : "Abrir al público"}
+                variant={shop.isOpen ? "secondary" : "primary"}
+              />
+            </>
+          )
+        }
+      />
+      <div className="grid max-w-[640px] gap-4">
+        <Card title="Ajustes">
+          <ActionForm action={saveBookstore} submitLabel="Guardar ajustes" variant="primary" className="grid gap-3">
+            <Labeled label="WhatsApp para pedidos">
+              <Input name="whatsapp" type="tel" defaultValue={shop?.whatsapp ?? ""} placeholder="300 000 0000" className="w-full" />
+            </Labeled>
+            <Labeled label="Sobre la librería">
+              <Textarea name="about" defaultValue={shop?.about ?? ""} maxLength={600} rows={4} placeholder="Quién vende, desde qué ciudad y cómo entregas" className="w-full" />
+            </Labeled>
+            <p className="text-meta text-ink-muted">
+              {shop ? "Sale al final de la página. Si lo dejas vacío, no aparece." : "Guarda para poder ver la librería. Queda cerrada hasta que la abras."}
+            </p>
+          </ActionForm>
+        </Card>
+        {shop && (
+          <Card title="Libros a la venta" count={forSale.length} flush>
+            {forSale.map((b) => {
+              const isSold = sold.includes(b.id);
+              return (
+                <div key={b.id} className="flex items-center gap-3 border-b border-line p-3.5 last:border-b-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body text-ink [overflow-wrap:anywhere]">{b.title}</p>
+                    <p className="text-meta text-ink-muted">{b.price == null ? "Precio por confirmar" : cop(b.price)}{isSold && " · Vendido"}</p>
+                  </div>
+                  <ActionForm action={setBookSold} hidden={{ id: b.id, sold: isSold ? "0" : "1" }} submitLabel={isSold ? "Volver a vender" : "Marcar vendido"} />
+                </div>
+              );
+            })}
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { SELLER_ROLE, authConfig } from "@/lib/auth.config";
+import { booksAccess, isBooksHost } from "@/lib/libreria/host";
 import { STORE_HOST, isStoreHost, storeAccess } from "@/lib/manillas/host";
 
 const panel = NextAuth(authConfig).auth as unknown as (req: NextRequest, ev: NextFetchEvent) => Promise<Response>;
@@ -19,6 +20,12 @@ const store = NextAuth({ ...authConfig, callbacks: { ...authConfig.callbacks, au
 const PANEL_PATHS = /^\/(dashboard|api\/scripts|api\/plan)(\/|$)|^\/api\/scan-receipt$/;
 
 export default function middleware(req: NextRequest, ev: NextFetchEvent) {
+  if (isBooksHost(req.headers.get("host"))) {
+    const access = booksAccess(req.method, req.nextUrl.pathname);
+    if (access === "ok") return NextResponse.next();
+    if (access === "no") return new NextResponse("No encontrado", { status: 404 });
+    return NextResponse.rewrite(new URL(access.rewrite, req.url));
+  }
   if (isStoreHost(req.headers.get("host"))) return store(req, ev);
   return PANEL_PATHS.test(req.nextUrl.pathname) ? panel(req, ev) : NextResponse.next();
 }
