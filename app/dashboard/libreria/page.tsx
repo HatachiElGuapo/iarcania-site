@@ -3,14 +3,15 @@ import { ActionForm } from "@/app/dashboard/manillas/action-form";
 import { Badge, Button, Card, EmptyState, Input, Labeled, PageHeader, Textarea } from "@/components/ui";
 import { auth } from "@/lib/auth";
 import { BOOKS, bookState, cop } from "@/lib/libreria/books";
+import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
 import { saveBookstore, setBookSold, setBookstoreOpen } from "./actions";
 
 export default async function LibreriaPanelPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
+  const userId = bookstoreUserId(await auth());
+  if (!userId) redirect("/login");
   const shop = await getBookstore();
-  if (shop && shop.userId !== session.user.id) {
+  if (shop && shop.userId !== userId) {
     return (
       <div className="p-4 pb-28 md:p-8">
         <PageHeader title="Librería" />

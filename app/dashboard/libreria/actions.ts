@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import type { ActionResult } from "@/app/dashboard/manillas/actions";
 import { auth } from "@/lib/auth";
-import { SELLER_ROLE } from "@/lib/auth.config";
 import { db } from "@/lib/db/client";
 import { bookstore } from "@/lib/db/schema/libreria";
 import { BOOKS } from "@/lib/libreria/books";
+import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
 import { whatsappNumber } from "@/lib/manillas/pattern";
 
@@ -16,9 +16,8 @@ const text = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? "
 
 /** La librería de quien llama. Un vendedor de manillas también tiene sesión, pero esto no es suyo. */
 async function own() {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === SELLER_ROLE) throw new Error("No autorizado");
-  const userId = session.user.id;
+  const userId = bookstoreUserId(await auth());
+  if (!userId) throw new Error("No autorizado");
   const shop = await getBookstore();
   if (shop && shop.userId !== userId) throw new Error("No autorizado");
   return { userId, shop };

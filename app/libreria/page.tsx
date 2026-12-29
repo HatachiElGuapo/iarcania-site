@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { BOOKS } from "@/lib/libreria/books";
+import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
 import { Tienda } from "./tienda";
 import s from "./libreria.module.css";
@@ -21,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function LibreriaPage() {
   const [shop, session] = await Promise.all([getBookstore(), auth()]);
-  const isOwner = !!shop && shop.userId === session?.user?.id;
+  const isOwner = !!shop && shop.userId === bookstoreUserId(session);
   const visible = shop && (shop.isOpen || isOwner);
   return (
     <div className={s.root}>
@@ -33,6 +34,7 @@ export default async function LibreriaPage() {
         <main className={s.closed}>
           <h1>Muy pronto</h1>
           <p>Estamos ordenando los libros de esta librería.</p>
+          <p className={s.small}><a href="/libreria/entrar">Administrar</a></p>
         </main>
       )}
     </div>

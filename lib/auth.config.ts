@@ -8,6 +8,9 @@ import type { NextAuthConfig } from "next-auth";
 /** Rol de quien entra por invitación a vender en /manillas. */
 export const SELLER_ROLE = "vendedor";
 
+/** Rol de la sesión que se abre en la dirección pública de la librería. */
+export const LIBRARIAN_ROLE = "libreria";
+
 export const authConfig = {
   // Auth.js v5 rechaza el host por defecto ("UntrustedHost") fuera de
   // plataformas que lo marcan solas (Vercel) — necesario en cualquier
@@ -38,6 +41,14 @@ export const authConfig = {
       return token;
     },
     session({ session, token }) {
+      // Quien entra por la dirección pública de la librería solo maneja la
+      // librería. Sin `user`, todo lo demás del panel lo trata como si no hubiera
+      // entrado: con esa contraseña desde internet no se llega a lo personal.
+      if (token.role === LIBRARIAN_ROLE) {
+        // `user: undefined` va escrito a propósito: si falta, auth() lo rellena con
+        // los datos del token y la sesión volvería a servir para todo el panel.
+        return { user: undefined, expires: session.expires, bookstoreUserId: token.id as string } as unknown as typeof session;
+      }
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role as string | undefined;

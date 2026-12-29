@@ -2,16 +2,37 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { BOOKS, bookState, orderMessage } from "./books";
-import { booksAccess, isBooksHost } from "./host";
+import { authConfig, LIBRARIAN_ROLE, SELLER_ROLE } from "../auth.config";
+import { BOOKS_LOGIN, booksAccess, isBooksHost } from "./host";
+import { bookstoreUserId, isLibrarian } from "./session";
 
 test("en la dirección de la librería solo existe la página", () => {
   assert.ok(isBooksHost("libros.iarcania.com:443"));
   for (const h of ["app.iarcania.com", "manillas.iarcania.com", "libros.iarcania.com.otro.com", null]) assert.ok(!isBooksHost(h));
   assert.deepEqual(booksAccess("GET", "/"), { rewrite: "/libreria" });
   for (const p of ["/libreria", "/libreria/luna.webp", "/icons/favicon-32.png"]) assert.equal(booksAccess("GET", p), "ok", p);
-  for (const p of ["/dashboard", "/dashboard/libreria", "/libreriax", "/login", "/manillas", "/api/auth/session", "/api/plan/hoy-texto"])
+  for (const p of ["/dashboard", "/dashboard/dinero", "/dashboard/libreria/x", "/dashboard/libros", "/libreriax", "/manillas", "/api/authx", "/api/plan/hoy-texto"])
     assert.equal(booksAccess("GET", p), "no", p);
-  assert.equal(booksAccess("POST", "/libreria"), "no");
+  for (const p of ["/", "/libreria", BOOKS_LOGIN]) assert.equal(booksAccess("POST", p), "no", p);
+  for (const m of ["GET", "POST"]) assert.equal(booksAccess(m, "/dashboard/libreria"), "panel");
+  assert.deepEqual(booksAccess("GET", "/login"), { redirect: BOOKS_LOGIN });
+});
+
+test("la sesión de la librería no trae usuario: el resto del panel la ve como cerrada", () => {
+  const make = (role: string) =>
+    authConfig.callbacks.session({
+      session: { user: { name: "x" }, expires: "2030" },
+      token: { id: "u1", role },
+    } as never) as never;
+  const librarian = make(LIBRARIAN_ROLE);
+  // Como la arma auth(): { user: token, ...session }. La clave tiene que venir, y vacía.
+  assert.equal(({ user: { id: "u1" }, ...(librarian as object) } as { user?: unknown }).user, undefined);
+  assert.ok(isLibrarian(librarian));
+  assert.equal(bookstoreUserId(librarian), "u1");
+  assert.equal(bookstoreUserId(make("admin")), "u1");
+  assert.equal(bookstoreUserId(make(SELLER_ROLE)), null);
+  assert.equal(bookstoreUserId(null), null);
+  assert.ok(!isLibrarian(make("admin")));
 });
 
 test("cada libro tiene id propio, sus fotos y un precio posible", () => {
