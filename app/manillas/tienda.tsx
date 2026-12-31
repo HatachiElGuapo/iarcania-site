@@ -154,7 +154,7 @@ export function Tienda({
         )}
       </main>
       <footer className={s.footer}>
-        <div className={s.in}>Tejidas a mano, por encargo. Precios en pesos colombianos.
+        <div className={s.in}><a className={s.accent} href="/manillas/entrar">Administrar</a><br />Tejidas a mano, por encargo. Precios en pesos colombianos.
           {samples.length > 0 && " Las manillas marcadas «Muestra» son inventadas y no salen al abrir la tienda."}</div>
       </footer>
       {asking && <Pedido asking={asking} onClose={() => setAsking(null)} />}

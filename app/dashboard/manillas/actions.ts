@@ -25,6 +25,7 @@ import {
   type OrderStatus,
 } from "@/lib/manillas/pattern";
 import { hashInvite } from "@/lib/manillas/invites";
+import { workshopUserId } from "@/lib/manillas/session";
 import { getSellerShop, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { NOTEBOOK_DESIGNS } from "@/lib/manillas/sketches";
 
@@ -35,9 +36,9 @@ const fail = (error: string): ActionResult => ({ ok: false, error });
 const text = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? "").trim().slice(0, max);
 
 async function requireUserId() {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("No autenticado");
-  return session.user.id;
+  const userId = workshopUserId(await auth());
+  if (!userId) throw new Error("No autenticado");
+  return userId;
 }
 
 function refresh() {

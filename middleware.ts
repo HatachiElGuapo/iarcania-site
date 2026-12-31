@@ -1,16 +1,17 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { SELLER_ROLE, authConfig } from "@/lib/auth.config";
+import { authConfig } from "@/lib/auth.config";
 import { BOOKS_HOST, BOOKS_LOGIN, booksAccess, isBooksHost } from "@/lib/libreria/host";
 import { isLibrarian } from "@/lib/libreria/session";
 import { STORE_HOST, isStoreHost, storeAccess } from "@/lib/manillas/host";
+import { opensPublicWorkshop } from "@/lib/manillas/session";
 
 const panel = NextAuth(authConfig).auth as unknown as (req: NextRequest, ev: NextFetchEvent) => Promise<Response>;
 
 // Dirección pública de la tienda: lista cerrada de rutas (storeAccess). Sin
 // `authorized`, que es la regla del panel.
 const store = NextAuth({ ...authConfig, callbacks: { ...authConfig.callbacks, authorized: undefined } }).auth((req) => {
-  const access = storeAccess(req.nextUrl.pathname, req.auth?.user?.role === SELLER_ROLE);
+  const access = storeAccess(req.nextUrl.pathname, opensPublicWorkshop(req.auth));
   if (access === "ok") return NextResponse.next();
   if (access === "no") return new NextResponse("No encontrado", { status: 404 });
   // req.nextUrl trae el origen de NEXTAUTH_URL (el panel), no el de la tienda.

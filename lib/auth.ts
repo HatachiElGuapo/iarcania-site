@@ -1,15 +1,16 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
 import { headers } from "next/headers";
-import { LIBRARIAN_ROLE, SELLER_ROLE, authConfig } from "@/lib/auth.config";
+import { LIBRARIAN_ROLE, SELLER_ROLE, STORE_OWNER_ROLE, authConfig } from "@/lib/auth.config";
 import { isBooksHost } from "@/lib/libreria/host";
 import { getBookstore } from "@/lib/libreria/shop";
 import { clientIp, isStoreHost } from "@/lib/manillas/host";
+import { getSellerShop } from "@/lib/manillas/shop";
 
 const TRIES = 10;
 const WINDOW_MS = 15 * 60_000;
@@ -44,19 +45,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const h = await headers();
         const inStore = isStoreHost(h.get("host"));
         const inBooks = isBooksHost(h.get("host"));
-        if ((inStore || inBooks) && tooManyTries(clientIp(h))) return null;
+        const isPublic = inStore || inBooks;
+        if (isPublic && tooManyTries(clientIp(h))) return null;
         // Aquí se usa la contraseña del panel: también se limita por correo, por si prueban desde muchas IP.
-        if (inBooks && tooManyTries(`libreria:${email.toLowerCase()}`, 3 * TRIES)) return null;
+        if (isPublic && tooManyTries(`correo:${email.toLowerCase()}`, 3 * TRIES)) return null;
 
         const [user] = await db
           .select()
           .from(users)
-          .where(eq(users.email, email))
+          .where(isPublic ? eq(sql`lower(${users.email})`, email.trim().toLowerCase()) : eq(users.email, email))
           .limit(1);
 
         if (!user?.passwordHash) return null;
-        // En la dirección de la tienda solo existen las cuentas de vendedor.
-        if (inStore && user.role !== SELLER_ROLE) return null;
 
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
@@ -65,6 +65,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const shop = user.role === SELLER_ROLE ? null : await getBookstore();
           if (user.role === SELLER_ROLE || (shop && shop.userId !== user.id)) return null;
           return { id: user.id, role: LIBRARIAN_ROLE };
+        }
+        // Una cuenta del panel, en la tienda, solo abre su taller; si no vende ahí, no entra.
+        if (inStore && user.role !== SELLER_ROLE) {
+          return (await getSellerShop(user.id)) ? { id: user.id, role: STORE_OWNER_ROLE } : null;
         }
 
         return {

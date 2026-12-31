@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { manillasFonts } from "@/components/manillas/font";
 import { auth } from "@/lib/auth";
+import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getPublishedDesigns, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
 import { Tienda } from "./tienda";
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ManillasPage() {
   const [shop, session] = await Promise.all([getShop(), auth()]);
-  const viewerId = session?.user?.id;
+  const viewerId = workshopUserId(session) ?? undefined;
   const sellers = shop ? await getSellers(viewerId) : [];
   const mine = sellers.find((x) => x.userId === viewerId);
 
@@ -34,6 +35,7 @@ export default async function ManillasPage() {
         <div>
           <h1>Muy pronto</h1>
           <p>Estamos tejiendo las primeras manillas de esta tienda.</p>
+          <p><a className={s.accent} href="/manillas/entrar">Administrar</a></p>
         </div>
       </main>
     );

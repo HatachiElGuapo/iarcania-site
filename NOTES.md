@@ -831,7 +831,9 @@ hay cobro en línea; el dinero no pasa por la app.
   en `app.iarcania.com`, detrás de Cloudflare Access. Es la misma app: en ese host
   el middleware solo abre la lista de `lib/manillas/host.ts` (tienda, invitación,
   `/manillas/entrar` y el taller) y `lib/auth.ts` solo deja entrar cuentas
-  `vendedor`. Una ruta pública nueva hay que agregarla a esa lista. El túnel se
+  `vendedor` y a quien, con cuenta del panel, ya vende ahí. Esta última sesión lleva
+  `braceletUserId` y `user: undefined`, como la de la librería: no abre nada más del panel.
+  En el taller usar siempre `workshopUserId(session)`, no `session.user.id`. Una ruta pública nueva hay que agregarla a esa lista. El túnel se
   abre con `scripts/abrir-tunel-manillas.sh`; no ponerle Access.
 - Los clientes no tienen cuenta (decisión): cada pedido tiene su enlace privado,
   `/manillas/pedido/<id>`, que va en el mensaje de WhatsApp. No muestra teléfono ni notas.
