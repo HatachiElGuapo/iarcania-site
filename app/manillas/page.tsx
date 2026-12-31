@@ -48,6 +48,7 @@ export default async function ManillasPage() {
         seller: {
           id: x.id,
           name: sellerLabel(x),
+          delivery: x.deliveryInfo,
           rule: { basePrice: x.basePrice, beadPrice: x.beadPrice },
           beads: beads.map(({ code, name, hex }) => ({ code, name, hex })),
         },

@@ -24,6 +24,10 @@ export function Ajustes({ shop, isMain }: { shop: typeof braceletShop.$inferSele
         <p className="text-meta text-ink-muted">
           Quien te compre lo ve al terminar su pedido, si la pieza tiene precio. El pago va directo a ti.
         </p>
+        <Labeled label="Entrega y tiempo">
+          <Textarea name="deliveryInfo" defaultValue={shop.deliveryInfo ?? ""} maxLength={300} rows={3} placeholder="Desde qué ciudad, cómo es el envío y cuánto te demoras" className="w-full" />
+        </Labeled>
+        <p className="text-meta text-ink-muted">Se ve en cada pieza tuya y antes de encargar.</p>
         <p className="text-meta text-ink-muted">
           Precio de un diseño propio: base más un valor por cada cuenta. Si los dejas vacíos, dice «Precio por confirmar».
         </p>

@@ -1,0 +1,1 @@
+ALTER TABLE "bracelet_shop" ADD COLUMN "delivery_info" text;
