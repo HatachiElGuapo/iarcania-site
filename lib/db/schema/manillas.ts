@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   check,
+  customType,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
@@ -101,7 +102,7 @@ export const braceletDesigns = pgTable(
     theme: text("theme"),
     description: text("description"),
     price: money("price"),
-    photo: text("photo"), // ruta dentro de /public
+    photo: text("photo"), // ruta: en /public, o la de bracelet_photos
     pattern: jsonb("pattern").$type<Pattern>().notNull(),
     isPublished: boolean("is_published").notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -111,6 +112,29 @@ export const braceletDesigns = pgTable(
     userIdx: index("bracelet_designs_user_idx").on(t.userId),
   }),
 );
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Foto de la pieza terminada, ya achicada (JPEG). Va aparte para que el catálogo no la cargue, y entra en el respaldo de la base. */
+export const braceletPhotos = pgTable("bracelet_photos", {
+  designId: uuid("design_id")
+    .primaryKey()
+    .references(() => braceletDesigns.id, { onDelete: "cascade" }),
+  data: bytea("data").notNull(),
+});
+
+/** Avisos por WhatsApp a quien vende sin usar el panel. Los envía el flujo de n8n «Avisos a vendedores de manillas». */
+export const braceletNotices = pgTable("bracelet_notices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(), // solo dígitos, con indicativo
+  message: text("message").notNull(),
+  tries: integer("tries").notNull().default(0),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const braceletOrders = pgTable(
   "bracelet_orders",

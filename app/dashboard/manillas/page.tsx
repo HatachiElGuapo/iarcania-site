@@ -141,7 +141,7 @@ export default async function ManillasTallerPage({
       {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} q={q} />}
       {tab === "inventario" && <div className="max-w-[560px]"><Inventario beads={beads} /></div>}
       {tab === "vendedores" && <div className="max-w-[640px]"><Vendedores others={others} /></div>}
-      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} isMain={isMain} noticePhone={await noticePhone(userId)} /></div>}
+      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} isMain={isMain} noticePhone={await noticePhone(userId, shop.whatsapp)} /></div>}
     </div>
   );
 }

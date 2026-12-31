@@ -5,6 +5,7 @@ import type { braceletDesigns } from "@/lib/db/schema/manillas";
 import type { HexByCode } from "@/lib/manillas/render";
 import { sellerLabel } from "@/lib/manillas/shop";
 import { ActionForm } from "./action-form";
+import { Foto } from "./foto";
 import { addNotebookDesigns, deleteDesign, giveDesign, publishAll, updateDesign } from "./actions";
 
 const plain = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -85,6 +86,7 @@ export function Catalogo({
                 Publicada en la tienda
               </label>
             </ActionForm>
+            <Foto id={d.id} name={d.name} photo={d.photo} />
           </div>
           {others.length > 0 && (
             <ActionForm action={giveDesign} hidden={{ id: d.id }} submitLabel="Pasar" className="flex items-start gap-1.5">

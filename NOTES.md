@@ -837,9 +837,14 @@ hay cobro en línea; el dinero no pasa por la app.
   abre con `scripts/abrir-tunel-manillas.sh`; no ponerle Access.
 - Los clientes no tienen cuenta (decisión): cada pedido tiene su enlace privado,
   `/manillas/pedido/<id>`, que va en el mensaje de WhatsApp. No muestra teléfono ni notas.
-- Cada encargo le avisa por WhatsApp a quien vende (`lib/manillas/notify.ts`): crea una fila en
-  `reminders` y el flujo de n8n «Recordatorios en tiempo real» la envía al `whatsapp_phone` de la
-  cuenta, no al de Ajustes. Sin ese teléfono no se crea la fila.
+- Cada encargo le avisa por WhatsApp a quien vende (`lib/manillas/notify.ts`), por dos caminos:
+  la cuenta del panel usa `reminders` y el flujo de n8n «Recordatorios en tiempo real», que la envía
+  a su `whatsapp_phone` (sin ese teléfono no se crea la fila). Los demás vendedores usan
+  `bracelet_notices` y el flujo «Avisos a vendedores de manillas» (`docs/n8n/avisos-manillas.json`),
+  que la envía al WhatsApp de sus Ajustes. A un vendedor nunca se le pone `whatsapp_phone`: con ese
+  teléfono el Agente CEO reconoce a las personas.
+- Fotos de piezas: el navegador las achica a JPEG y `/manillas/foto/<id>` las guarda en
+  `bracelet_photos` (migración `0065`, aditiva y a mano). Sin `sharp`: no está en la imagen de producción.
 - La app no envía correos. Si un vendedor olvida su contraseña, quien administra
   crea un enlace de un solo uso (24 h) en Vendedores → «Nueva contraseña»; solo
   sirve para cuentas `vendedor`.

@@ -198,7 +198,7 @@ function Catalogo({
     <div className={s.stageBg}>
       <div className={s.in}>
         {photo && design.photo ? (
-          <Image src={design.photo} alt={`Foto de la manilla ${design.name}`} width={425} height={1400} className={s.photo} />
+          <Image src={design.photo} alt={`Foto de la manilla ${design.name}`} width={425} height={1400} unoptimized={design.photo.includes("?")} className={s.photo} />
         ) : (
           <BraceletCanvas
             pattern={p}
