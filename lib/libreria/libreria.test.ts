@@ -45,7 +45,6 @@ test("cada libro tiene id propio, sus fotos y un precio posible", () => {
     const photos = [!b.noCover && b.id, !b.noCover && `${b.id}-mini`, b.back && `${b.id}-atras`, b.signed && `${b.id}-firma`];
     for (const f of photos) if (f) assert.ok(existsSync(`public/libreria/${f}.webp`), f);
     if (b.price != null) assert.ok(b.price >= 25000, b.id); // mínimo decidido por quien vende
-    if (b.keep) assert.equal(b.price, null, b.id);
   }
 });
 

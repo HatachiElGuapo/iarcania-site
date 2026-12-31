@@ -6,7 +6,7 @@ export type Book = {
   author: string;
   genre: string;
   price: number | null; // null = "Precio por confirmar"
-  keep?: boolean; // se muestra, pero no se vende
+  keep?: boolean; // se muestra, pero no se vende; si tiene precio, queda guardado y no se ve
   summary: string;
   details: string; // edición y estado
   noCover?: boolean;
