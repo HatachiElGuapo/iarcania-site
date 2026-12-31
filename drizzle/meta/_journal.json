@@ -463,6 +463,13 @@
       "when": 1798742551232,
       "tag": "0065_manillas_fotos_avisos",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798757880572,
+      "tag": "0066_manillas_tienda_propia",
+      "breakpoints": true
     }
   ]
 }

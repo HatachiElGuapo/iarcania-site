@@ -17,7 +17,7 @@ export type Design = {
   hidden?: boolean; // sin publicar: solo la ve su dueño, en el diseñador
 };
 export type Draft = { pattern: Pattern; wristCm: number; designId: string | null; sellerId: string };
-export type Asking = { name: string; sellerId: string; seller: string | null; price: number | null; priceText: string; designId: string | null; pattern: Pattern | null; wristCm: number; earring: boolean };
+export type Asking = { name: string; sellerId: string; price: number | null; priceText: string; designId: string | null; pattern: Pattern | null; wristCm: number; earring: boolean };
 
 export const stallOf = (stalls: Stall[], id: string) => stalls.find((x) => x.id === id) ?? stalls[0];
 

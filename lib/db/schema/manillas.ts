@@ -18,10 +18,10 @@ import { users } from "./auth";
 import type { Pattern } from "../../manillas/pattern";
 
 // Tienda de manillas de chaquira. Es el único dominio con una cara pública
-// (/manillas). Hay una fila de bracelet_shop por vendedor: la más antigua es
-// la de quien administra la tienda, y su is_open abre o cierra todo; la de los
-// demás solo muestra u oculta sus piezas. Diseños, cuentas y pedidos son de
-// cada vendedor (user_id), así que cada quien cobra lo suyo. Los precios nulos significan "por confirmar", nunca cero.
+// (/manillas). Hay una tienda por vendedor (bracelet_shop), cada una con su
+// página, su nombre y su is_open. La más antigua es la de quien administra: está
+// en /manillas y es quien invita; las demás, en /manillas/<slug>. Diseños,
+// cuentas y pedidos son de cada vendedor (user_id), así que cada quien cobra lo suyo. Los precios nulos significan "por confirmar", nunca cero.
 
 const money = (name: string) => numeric(name, { precision: 12, scale: 2, mode: "number" });
 
@@ -31,6 +31,7 @@ export const braceletShop = pgTable("bracelet_shop", {
     .notNull()
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
+  slug: text("slug").unique(), // su dirección; nulo = la de quien administra
   brand: text("brand").notNull().default("Manillas de chaquira"),
   sellerName: text("seller_name"), // cómo firma sus piezas
   whatsapp: text("whatsapp"), // solo dígitos, con indicativo (wa.me)

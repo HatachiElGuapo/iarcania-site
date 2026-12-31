@@ -32,7 +32,7 @@ export default async function UnirsePage({ params }: { params: Promise<{ token: 
           </>
         ) : already ? (
           <>
-            <h1>Tu cuenta ya vende aquí</h1>
+            <h1>Tu cuenta ya tiene su tienda</h1>
             <p className={s.sub}>Este enlace es para {invite.sellerName}: mándaselo para que lo abra en su celular.</p>
             <p className={s.sub}><a className={s.accent} href="/dashboard/manillas">Ir a mi taller</a></p>
           </>
@@ -40,8 +40,7 @@ export default async function UnirsePage({ params }: { params: Promise<{ token: 
           <>
             <h1>Hola, {invite.sellerName}</h1>
             <p className={s.sub}>
-              Te invitaron a vender en {shop.brand}. Tendrás tu propio taller: tus diseños, tus pedidos y tus pagos,
-              aparte de los demás.
+              Te invitaron a abrir tu propia tienda de manillas. Tendrás tu página, tus piezas, tus pedidos y tus pagos.
             </p>
             <Unirse token={token} email={session?.user?.email ?? null} />
           </>

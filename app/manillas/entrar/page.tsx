@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { manillasFonts } from "@/components/manillas/font";
 import { auth } from "@/lib/auth";
 import { isStoreHost } from "@/lib/manillas/host";
@@ -39,7 +40,7 @@ export default async function EntrarPage() {
           a quien administra la tienda y pones una nueva.
         </p>
         <p className={s.sub}>Para abrir un taller necesitas una invitación. Para comprar no hace falta cuenta.</p>
-        <p className={s.sub}><a className={s.accent} href="/manillas">Ver la tienda</a></p>
+        <p className={s.sub}><Link className={s.accent} href="/manillas">Ver la tienda</Link></p>
       </div>
     </main>
   );

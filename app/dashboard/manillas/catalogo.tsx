@@ -4,8 +4,10 @@ import { BraceletCanvas } from "@/components/manillas/bracelet-canvas";
 import type { braceletDesigns } from "@/lib/db/schema/manillas";
 import type { HexByCode } from "@/lib/manillas/render";
 import { sellerLabel } from "@/lib/manillas/shop";
+import { isPhotoOnly } from "@/lib/manillas/pattern";
 import { ActionForm } from "./action-form";
 import { Foto } from "./foto";
+import { Subir } from "./subir";
 import { addNotebookDesigns, deleteDesign, giveDesign, publishAll, updateDesign } from "./actions";
 
 const plain = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -15,12 +17,14 @@ export function Catalogo({
   others,
   hex,
   fromNotebook,
+  store,
   q = "",
 }: {
   designs: (typeof braceletDesigns.$inferSelect)[];
   others: { id: string; sellerName: string | null; brand: string }[];
   hex: HexByCode;
   fromNotebook: number; // diseños del cuaderno que faltan por traer
+  store: string; // la página de su tienda
   q?: string;
 }) {
   const allPublished = designs.every((d) => d.isPublished);
@@ -30,9 +34,10 @@ export function Catalogo({
     <Card
       title="Catálogo"
       count={designs.length}
-      action={<a href="/manillas#disena" className="focus-ring rounded-ui-sm hover:text-ink">Diseñar una nueva →</a>}
+      action={<a href={`${store}#disena`} className="focus-ring rounded-ui-sm hover:text-ink">Dibujar una nueva →</a>}
       flush
     >
+      <Subir />
       {designs.length > 8 && (
         <form action="/dashboard/manillas" className="flex items-center gap-2.5 border-b border-line p-3.5">
           <input type="hidden" name="ver" value="catalogo" />
@@ -42,7 +47,7 @@ export function Catalogo({
       )}
       {designs.length > 0 && shown.length === 0 && <p className="p-4 text-body text-ink-muted">Ninguna pieza coincide con «{q}».</p>}
       {designs.length === 0 && (
-        <p className="p-4 text-body text-ink-muted">Diseña una manilla en la tienda y guárdala en el taller.</p>
+        <p className="p-4 text-body text-ink-muted">Aquí salen las que vayas subiendo, para cambiarles la foto, el precio o quitarlas.</p>
       )}
       {(fromNotebook > 0 || designs.length > 1) && (
         <div className="flex flex-wrap items-center gap-2.5 border-b border-line p-3.5">
@@ -61,7 +66,7 @@ export function Catalogo({
       )}
       {shown.map((d) => (
         <article key={d.id} className="flex flex-wrap gap-3 border-b border-line p-3.5 last:border-b-0">
-          <BraceletCanvas pattern={d.pattern} hex={hex} className="h-[110px] w-[96px] shrink-0" />
+          {!isPhotoOnly(d.pattern) && <BraceletCanvas pattern={d.pattern} hex={hex} className="h-[110px] w-[96px] shrink-0" />}
           <div className="min-w-[220px] flex-1">
             <ActionForm
               action={updateDesign}
@@ -86,7 +91,7 @@ export function Catalogo({
                 Publicada en la tienda
               </label>
             </ActionForm>
-            <Foto id={d.id} name={d.name} photo={d.photo} />
+            <Foto id={d.id} name={d.name} photo={d.photo} fixed={isPhotoOnly(d.pattern)} />
           </div>
           {others.length > 0 && (
             <ActionForm action={giveDesign} hidden={{ id: d.id }} submitLabel="Pasar" className="flex items-start gap-1.5">

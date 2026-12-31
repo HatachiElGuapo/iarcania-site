@@ -54,11 +54,13 @@ export function Mesa({
   initialId,
   beads: owned,
   extraBeads,
+  store,
 }: {
   full: boolean; // página completa: sin el menú del panel
   pieces: Piece[];
   initialId: string | null;
   beads: StockBead[];
+  store: string;
   extraBeads: StockBead[]; // colores que usan los del cuaderno y aún no están en el taller
 }) {
   const router = useRouter();
@@ -113,6 +115,7 @@ export function Mesa({
         <Cuaderno
           beads={owned}
           hex={hex}
+          store={store}
           onSaved={() => {
             router.refresh();
           }}

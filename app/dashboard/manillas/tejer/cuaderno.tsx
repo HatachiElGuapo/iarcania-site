@@ -22,10 +22,12 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 export function Cuaderno({
   beads,
   hex,
+  store,
   onSaved,
 }: {
   beads: BeadColor[];
   hex: Record<string, string>;
+  store: string; // la página de su tienda
   onSaved: () => void;
 }) {
   const view = useRef<HTMLCanvasElement>(null);
@@ -317,7 +319,7 @@ export function Cuaderno({
                   onClick={() => {
                     try {
                       localStorage.setItem("manillas_borrador", JSON.stringify({ pattern, wristCm: 16, designId: null }));
-                      location.href = "/manillas#disena";
+                      location.href = `${store}#disena`;
                     } catch {
                       setNote({ text: "Guárdala primero en el taller.", bad: true });
                     }

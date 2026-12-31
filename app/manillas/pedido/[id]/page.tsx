@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
+import Link from "next/link";
 import { manillasFonts } from "@/components/manillas/font";
 import { BraceletCanvas } from "@/components/manillas/bracelet-canvas";
 import { db } from "@/lib/db/client";
-import { braceletOrders } from "@/lib/db/schema/manillas";
-import { CLIENT_STATUS, ORDER_FLOW, cop, priceLabel, type OrderStatus } from "@/lib/manillas/pattern";
+import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
+import { storePath } from "@/lib/manillas/host";
+import { CLIENT_STATUS, ORDER_FLOW, cop, isPhotoOnly, priceLabel, type OrderStatus } from "@/lib/manillas/pattern";
 import { getBeads, getSellerShop, sellerLabel } from "@/lib/manillas/shop";
 import s from "../../manillas.module.css";
 
@@ -30,13 +32,22 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
         <div>
           <h1>No encontramos este pedido</h1>
           <p>Revisa que el enlace esté completo, o escríbele a quien te lo vendió.</p>
-          <p><a className={s.accent} href="/manillas">Ver la tienda</a></p>
+          <p><Link className={s.accent} href="/manillas">Ver la tienda</Link></p>
         </div>
       </main>
     );
   }
 
-  const [shop, beads] = await Promise.all([getSellerShop(order.userId), getBeads(order.userId)]);
+  const onlyPhoto = isPhotoOnly(order.pattern);
+  const [shop, beads, [design]] = await Promise.all([
+    getSellerShop(order.userId),
+    getBeads(order.userId),
+    onlyPhoto && order.designId
+      ? db.select({ photo: braceletDesigns.photo, isPublished: braceletDesigns.isPublished }).from(braceletDesigns).where(eq(braceletDesigns.id, order.designId)).limit(1)
+      : [],
+  ]);
+  // Si la pieza ya no está a la vista, su foto tampoco se le muestra al cliente.
+  const photo = design?.isPublished && shop?.isOpen ? design.photo : null;
   const at = ORDER_FLOW.indexOf(order.status as OrderStatus);
   const { pattern, quantity, unitPrice } = order;
   const units = pattern.earring ? (quantity === 1 ? "par" : "pares") : quantity === 1 ? "manilla" : "manillas";
@@ -56,13 +67,15 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
           ))}
         </ol>
         <h2>{order.designName}</h2>
-        <BraceletCanvas
+        {/* eslint-disable-next-line @next/next/no-img-element -- ya viene achicada */}
+        {photo && <img src={photo} alt={`Foto de ${order.designName}`} />}
+        {!onlyPhoto && <BraceletCanvas
           pattern={pattern}
           hex={Object.fromEntries(beads.map((b) => [b.code, b.hex]))}
           wristCm={order.wristCm}
           spin
           label={`${order.designName}; arrastra para girar`}
-        />
+        />}
         <p>
           {quantity} {units}
           {!pattern.earring && `, para muñeca de ${order.wristCm} cm`}
@@ -80,7 +93,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
               Escribirle a {sellerLabel(shop)}
             </a>
           )}
-          <a className={s.accent} href="/manillas">Ver la tienda</a>
+          <a className={s.accent} href={storePath(shop)}>Ver la tienda</a>
         </div>
       </div>
     </main>

@@ -843,6 +843,11 @@ hay cobro en línea; el dinero no pasa por la app.
   `bracelet_notices` y el flujo «Avisos a vendedores de manillas» (`docs/n8n/avisos-manillas.json`),
   que la envía al WhatsApp de sus Ajustes. A un vendedor nunca se le pone `whatsapp_phone`: con ese
   teléfono el Agente CEO reconoce a las personas.
+- Cada vendedor tiene su propia tienda: la de quien administra en `/manillas` y las demás en
+  `/manillas/<slug>` (`bracelet_shop.slug`, migración `0066`; se asigna al aceptar la invitación).
+  No se mezclan piezas; si hay varias abiertas, arriba sale un selector de tienda.
+- Una pieza subida solo con foto («Subir una manilla») guarda un `pattern` vacío: `isPhotoOnly()`.
+  No tiene tejido que girar, contar ni descontar del inventario.
 - Fotos de piezas: el navegador las achica a JPEG y `/manillas/foto/<id>` las guarda en
   `bracelet_photos` (migración `0065`, aditiva y a mano). Sin `sharp`: no está en la imagen de producción.
 - La app no envía correos. Si un vendedor olvida su contraseña, quien administra

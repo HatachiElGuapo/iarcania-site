@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STORE_LOGIN, clientIp, isStoreHost, publicOrigin, storeAccess, trackPath } from "./host";
+import { STORE_LOGIN, clientIp, isStoreHost, publicOrigin, storeAccess, trackPath, storePath, storeSlugs } from "./host";
 
 test("isStoreHost reconoce solo la dirección de la tienda", () => {
   for (const h of ["manillas.iarcania.com", "MANILLAS.iarcania.com", "manillas.iarcania.com:443", "manillas.iarcania.com."])
@@ -38,4 +38,13 @@ test("los enlaces para otras personas van siempre a la tienda pública", () => {
   assert.equal(publicOrigin("iarcania.com.otro.com"), "http://iarcania.com.otro.com");
   assert.equal(storeAccess(trackPath("abc"), false), "ok");
   assert.equal(storeAccess("/manillas/clave/abc", false), "ok");
+});
+
+test("cada tienda tiene su dirección, corta y sin chocar con las que ya existen", () => {
+  assert.deepEqual(storeSlugs("Edwin Aguilar", "ab12"), ["edwin", "edwin-aguilar", "edwin-aguilar-ab12"]);
+  assert.deepEqual(storeSlugs("José", "ab12"), ["jose", "jose", "jose-ab12"]);
+  assert.deepEqual(storeSlugs("Entrar", "ab12"), ["entrar-ab12"]);
+  assert.deepEqual(storeSlugs("★", "ab12"), ["tienda-ab12"]);
+  assert.equal(storePath({ slug: null }), "/manillas");
+  assert.equal(storeAccess(storePath({ slug: "edwin" }), false), "ok");
 });

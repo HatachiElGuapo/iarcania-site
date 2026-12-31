@@ -22,6 +22,17 @@ export const MAX_ROWS = 24;
 export const MAX_LENGTH = 90;
 const MAX_COLORS = 40;
 
+/** Una pieza ya hecha que se sube solo con su foto: no tiene tejido que dibujar ni contar. */
+export const photoOnlyPattern = (earring: boolean): Pattern => ({
+  rows: 0,
+  length: 0,
+  repeats: false,
+  palette: [],
+  cells: [],
+  ...(earring ? { earring: true } : {}),
+});
+export const isPhotoOnly = (p: Pattern) => p.cells.length === 0;
+
 /** Cuentas alrededor de la muñeca. Una figura completa no cambia con la talla. */
 export function beadsAround(p: Pick<Pattern, "length" | "repeats">, wristCm: number): number {
   return p.repeats ? Math.round((wristCm * 10) / BEAD_MM) : p.length;
@@ -230,7 +241,7 @@ export const priceLabel = (n: number | null) => (n == null ? "Precio por confirm
 /** Una manilla con figura cuesta entre 100 y 200 mil según el dibujo; hasta que tenga su precio se muestra ese rango.
  * Un motivo geométrico es corto y se repite; un dibujo acostado da la vuelta entera. */
 export const designPriceLabel = (price: number | null, p: Pattern) =>
-  price == null && !p.earring && (!p.repeats || p.length >= 50) ? `De ${cop(100_000)} a ${cop(200_000)}` : priceLabel(price);
+  price == null && !p.earring && !isPhotoOnly(p) && (!p.repeats || p.length >= 50) ? `De ${cop(100_000)} a ${cop(200_000)}` : priceLabel(price);
 
 /** Celular a formato wa.me: solo dígitos, con 57 si es un celular colombiano. */
 export function whatsappNumber(raw: string): string | null {

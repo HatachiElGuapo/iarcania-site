@@ -1,13 +1,15 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { SELLER_ROLE } from "@/lib/auth.config";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
 import { braceletBeads, braceletInvites, braceletShop } from "@/lib/db/schema/manillas";
+import { storeSlugs } from "@/lib/manillas/host";
 import { workshopUserId } from "@/lib/manillas/session";
 import { findInvite, passwordError } from "@/lib/manillas/invites";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
@@ -23,7 +25,7 @@ export async function joinShop(input: { token: string; email: string; password: 
   if (!invite) return fail(SPENT);
   const session = await auth();
   const currentId = workshopUserId(session);
-  if (currentId && (await getSellerShop(currentId))) return fail("Tu cuenta ya vende en esta tienda.");
+  if (currentId && (await getSellerShop(currentId))) return fail("Tu cuenta ya tiene su tienda.");
 
   const email = currentId ? (session?.user?.email ?? "") : String(input.email ?? "").trim().toLowerCase();
   let passwordHash = "";
@@ -60,7 +62,10 @@ export async function joinShop(input: { token: string; email: string; password: 
       userId = user.id;
     }
     const owner = userId;
-    await tx.insert(braceletShop).values({ userId: owner, sellerName: invite.sellerName });
+    const slugs = storeSlugs(invite.sellerName, randomBytes(3).toString("hex"));
+    const taken = await tx.select({ slug: braceletShop.slug }).from(braceletShop).where(inArray(braceletShop.slug, slugs));
+    const slug = slugs.find((x) => !taken.some((u) => u.slug === x));
+    await tx.insert(braceletShop).values({ userId: owner, sellerName: invite.sellerName, slug });
     await tx
       .insert(braceletBeads)
       .values(STARTER_BEADS.map((b, i) => ({ ...b, userId: owner, sortOrder: i })))
