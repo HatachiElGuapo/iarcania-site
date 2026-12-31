@@ -6,6 +6,7 @@ import { and, count, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
+import { orderNotice } from "@/lib/manillas/notice";
 import { notifySeller } from "@/lib/manillas/notify";
 import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
@@ -174,14 +175,19 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
   if (n < NOTICES_PER_HOUR) {
     await notifySeller(
       shop.userId,
-      [
-        `Nuevo encargo #${order.number} en ${main.brand}`,
-        `${name} quiere ${quantity} x ${designName}${pattern.earring ? "" : `, muñeca de ${wristCm} cm`}`,
-        `Total: ${unitPrice == null ? "por confirmar" : priceLabel(unitPrice * quantity)}`,
-        ...(notes ? [`Notas: ${notes}`] : []),
-        `Escríbele: https://wa.me/${phone}`,
-        `Ver el pedido: ${publicOrigin(h.get("host"))}/dashboard/manillas`,
-      ].join("\n"),
+      orderNotice({
+        number: order.number,
+        brand: main.brand,
+        customer: name,
+        phone,
+        design: designName,
+        quantity,
+        earring: !!pattern.earring,
+        wristCm,
+        total: unitPrice == null ? null : unitPrice * quantity,
+        notes,
+        url: `${publicOrigin(h.get("host"))}/dashboard/manillas`,
+      }),
     );
   }
 
