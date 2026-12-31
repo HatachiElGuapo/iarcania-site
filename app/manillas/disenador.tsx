@@ -570,29 +570,6 @@ export function Disenador({
             <button type="button" onClick={() => load(blankFigure(color))}>Figura en blanco</button>
           </div>
 
-          {stalls.length > 1 && (
-            <label className={s.block}>
-              Quién la teje
-              <select
-                value={stall.id}
-                disabled={recolored}
-                onChange={(e) => {
-                  const next = stallOf(stalls, e.target.value);
-                  if (!next.codes.has(color)) setColor(next.beads[0]?.code ?? "");
-                  onChange({ ...draft, sellerId: next.id });
-                }}
-              >
-                {stalls.map((x) => {
-                  const missing = p.palette.some((code) => !x.codes.has(code));
-                  return (
-                    <option key={x.id} value={x.id} disabled={missing}>
-                      {x.name}{missing && " (no tiene estos colores)"}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
           {mySellerId && (
             <Guardar
               pattern={p}
@@ -608,7 +585,6 @@ export function Disenador({
               onAsk({
                 name: recolored ? recolorName(from.name, from.pattern, p) : "Diseño propio",
                 sellerId: stall.id,
-                seller: stalls.length > 1 ? stall.name : null,
                 price,
                 priceText,
                 designId: recolored ? from.id : null,

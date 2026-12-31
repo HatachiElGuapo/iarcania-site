@@ -14,10 +14,20 @@ export async function getSellerShop(userId: string) {
   return shop ?? null;
 }
 
-/** Los vendedores que `viewerId` puede ver: los que muestran sus piezas, y siempre los suyos. */
-export async function getSellers(viewerId?: string) {
-  const all = await db.select().from(braceletShop).orderBy(asc(braceletShop.createdAt));
-  return all.filter((s) => s.isOpen || s.userId === viewerId);
+/** La tienda de esa dirección (`/manillas/<slug>`), o null si no hay. */
+export async function getShopBySlug(slug: string) {
+  const [shop] = await db.select().from(braceletShop).where(eq(braceletShop.slug, slug)).limit(1);
+  return shop ?? null;
+}
+
+/** Las tiendas abiertas, para que quien compra escoja en cuál mirar. La de quien administra va primero. */
+export async function getOpenShops() {
+  return db.select().from(braceletShop).where(eq(braceletShop.isOpen, true)).orderBy(asc(braceletShop.createdAt));
+}
+
+export async function getShopById(id: string) {
+  const [shop] = await db.select().from(braceletShop).where(eq(braceletShop.id, id)).limit(1);
+  return shop ?? null;
 }
 
 export const sellerLabel = (s: { sellerName: string | null; brand: string }) => s.sellerName ?? s.brand;

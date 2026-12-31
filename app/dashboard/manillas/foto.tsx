@@ -10,7 +10,7 @@ import { ActionForm } from "./action-form";
 import { removePhoto } from "./actions";
 
 /** Achica la foto en el celular. Al volver a dibujarla se pierden sus datos ocultos, como el lugar donde se tomó. */
-async function shrink(file: File): Promise<Blob> {
+export async function shrink(file: File): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: "from-image" });
   const cv = document.createElement("canvas");
   Object.assign(cv, fitPhoto(img.width, img.height));
@@ -26,7 +26,7 @@ async function shrink(file: File): Promise<Blob> {
   throw new Error("grande");
 }
 
-export function Foto({ id, name, photo }: { id: string; name: string; photo: string | null }) {
+export function Foto({ id, name, photo, fixed = false }: { id: string; name: string; photo: string | null; fixed?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const { show } = useToast();
@@ -68,7 +68,7 @@ export function Foto({ id, name, photo }: { id: string; name: string; photo: str
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
         {busy ? "Subiendo…" : photo ? "Cambiar foto" : "Subir foto"}
       </Button>
-      {photo && <ActionForm action={removePhoto} hidden={{ id }} submitLabel="Quitar foto" />}
+      {photo && !fixed && <ActionForm action={removePhoto} hidden={{ id }} submitLabel="Quitar foto" />}
     </div>
   );
 }

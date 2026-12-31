@@ -45,7 +45,7 @@ export function Invitar() {
           <p className="text-meta text-ink-muted">Mándaselo solo a esa persona. Sirve una vez y vence en 7 días.</p>
         </>
       )}
-      <p className="text-meta text-ink-muted">Cada quien ve solo sus diseños, sus pedidos y sus ganancias.</p>
+      <p className="text-meta text-ink-muted">Cada quien tiene su propia página, y ve solo sus piezas, sus pedidos y sus ganancias.</p>
     </div>
   );
 }

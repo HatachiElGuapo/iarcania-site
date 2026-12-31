@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { manillasFonts } from "@/components/manillas/font";
 import { findReset } from "@/lib/manillas/invites";
 import { Clave } from "./clave";
@@ -29,7 +30,7 @@ export default async function ClavePage({ params }: { params: Promise<{ token: s
           <>
             <h1>Este enlace ya no sirve</h1>
             <p className={s.sub}>Ya se usó o se venció. Pide uno nuevo a quien administra la tienda.</p>
-            <p className={s.sub}><a className={s.accent} href="/manillas/entrar">Entrar a mi taller</a></p>
+            <p className={s.sub}><Link className={s.accent} href="/manillas/entrar">Entrar a mi taller</Link></p>
           </>
         )}
       </div>

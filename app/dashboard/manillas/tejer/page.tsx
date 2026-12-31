@@ -5,13 +5,14 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { manillasFonts } from "@/components/manillas/font";
+import { storePath } from "@/lib/manillas/host";
 import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getSellerShop, getShop } from "@/lib/manillas/shop";
 import { SAMPLE_DESIGNS, STARTER_BEADS } from "@/lib/manillas/motifs";
 import { GROUP_NAMES, NOTEBOOK_DESIGNS } from "@/lib/manillas/sketches";
 import { Mesa } from "./mesa";
 import { SKETCH_GROUP, type Kind, type Piece } from "./piece";
-import type { Pattern } from "@/lib/manillas/pattern";
+import { isPhotoOnly, type Pattern } from "@/lib/manillas/pattern";
 import s from "@/app/manillas/manillas.module.css";
 
 export const metadata: Metadata = { title: "Mesa de tejido" };
@@ -31,7 +32,7 @@ export default async function TejerPage({
   const isMain = main?.id === shop.id;
   const { pieza, completa } = await searchParams;
 
-  const [beads, designs, orders, saved] = await Promise.all([
+  const [beads, allDesigns, allOrders, saved] = await Promise.all([
     getBeads(userId),
     db
       .select()
@@ -45,6 +46,10 @@ export default async function TejerPage({
       .orderBy(asc(braceletOrders.createdAt)),
     isMain ? db.select({ name: braceletDesigns.name }).from(braceletDesigns) : [],
   ]);
+
+  // Una pieza que solo tiene foto no trae tejido para seguir.
+  const designs = allDesigns.filter((d) => !isPhotoOnly(d.pattern));
+  const orders = allOrders.filter((o) => !isPhotoOnly(o.pattern));
 
   // Los del cuaderno son de quien administra la tienda; se ven aunque no se
   // hayan guardado, salvo los que ya le pasó a otro vendedor.
@@ -95,6 +100,7 @@ export default async function TejerPage({
   return (
     <div className={`${s.root} ${manillasFonts}`}>
       <Mesa
+        store={storePath(shop)}
         full={completa === "1"}
         pieces={pieces}
         initialId={pieces.find((p) => p.id === pieza)?.id ?? pieces[0]?.id ?? null}

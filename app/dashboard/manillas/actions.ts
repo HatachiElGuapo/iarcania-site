@@ -1,6 +1,6 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -16,12 +16,15 @@ import {
   braceletOrders,
   braceletShop,
 } from "@/lib/db/schema/manillas";
+import { MAX_PHOTO_BYTES, isJpeg, photoPath } from "@/lib/manillas/piece-photo";
 import { BAN_PATTERN } from "@/lib/manillas/ban";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
 import {
   countBeads,
+  isPhotoOnly,
   nextStatus,
   parseMoney,
+  photoOnlyPattern,
   whatsappNumber,
   type OrderStatus,
 } from "@/lib/manillas/pattern";
@@ -73,10 +76,9 @@ export async function createShop(): Promise<ActionResult> {
 
 export async function updateShop(fd: FormData): Promise<ActionResult> {
   const userId = await requireUserId();
-  const [shop, main] = await Promise.all([getSellerShop(userId), getShop()]);
+  const shop = await getSellerShop(userId);
   if (!shop) return fail("No encontré tu tienda.");
-  // El nombre de la tienda es de quien la administra.
-  const brand = main?.id === shop.id ? text(fd, "brand", 60) : shop.brand;
+  const brand = text(fd, "brand", 60);
   if (!brand) return fail("Ponle un nombre a la tienda.");
   const sellerName = text(fd, "sellerName", 40) || null;
   const paymentInfo = text(fd, "paymentInfo", 200) || null;
@@ -91,7 +93,7 @@ export async function updateShop(fd: FormData): Promise<ActionResult> {
   if (basePrice === undefined || beadPrice === undefined || beadCost === undefined || kitCost === undefined) {
     return fail("Revisa los valores en pesos.");
   }
-  if (shop.isOpen && !whatsapp) return fail("Mientras tus piezas estén a la vista hace falta un WhatsApp.");
+  if (shop.isOpen && !whatsapp) return fail("Mientras tu tienda esté abierta hace falta un WhatsApp.");
   await db
     .update(braceletShop)
     .set({ brand, sellerName, whatsapp, paymentInfo, deliveryInfo, basePrice, beadPrice, beadCost, kitCost })
@@ -103,7 +105,7 @@ export async function updateShop(fd: FormData): Promise<ActionResult> {
 export async function setShopOpen(fd: FormData): Promise<ActionResult> {
   const userId = await requireUserId();
   const open = fd.get("open") === "1";
-  const [shop, main] = await Promise.all([getSellerShop(userId), getShop()]);
+  const shop = await getSellerShop(userId);
   if (!shop) return fail("No encontré tu tienda.");
   if (open) {
     if (!shop.whatsapp) return fail("Antes de abrir, guarda tu WhatsApp para pedidos.");
@@ -116,10 +118,44 @@ export async function setShopOpen(fd: FormData): Promise<ActionResult> {
   }
   await db.update(braceletShop).set({ isOpen: open }).where(eq(braceletShop.userId, userId));
   refresh();
-  if (main?.id !== shop.id) {
-    return { ok: true, message: open ? "Tus piezas ya salen en la tienda." : "Tus piezas quedaron ocultas." };
-  }
   return { ok: true, message: open ? "Tienda abierta al público." : "Tienda cerrada." };
+}
+
+/** Sube una pieza ya hecha: solo foto, nombre y precio. La foto llega achicada y en JPEG desde el navegador. */
+export async function addPhotoDesign(fd: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const shop = await getSellerShop(userId);
+  if (!shop) return fail("No encontré tu tienda.");
+  const name = text(fd, "name", 60);
+  if (!name) return fail("Ponle un nombre.");
+  const price = parseMoney(text(fd, "price", 20));
+  if (price === undefined) return fail("Revisa el precio.");
+  const file = fd.get("photo");
+  if (!(file instanceof Blob) || !file.size) return fail("Escoge una foto.");
+  if (file.size > MAX_PHOTO_BYTES) return fail("La foto pesa demasiado.");
+  const data = Buffer.from(await file.arrayBuffer());
+  if (!isJpeg(data)) return fail("Esa foto no se puede usar.");
+  const isPublished = fd.get("isPublished") === "on";
+  const id = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(braceletDesigns).values({
+      id,
+      userId,
+      name,
+      price,
+      description: text(fd, "description", 200) || null,
+      photo: photoPath(id, Date.now()),
+      pattern: photoOnlyPattern(fd.get("kind") === "aretes"),
+      isPublished,
+    });
+    await tx.insert(braceletPhotos).values({ designId: id, data });
+  });
+  refresh();
+  if (!isPublished) return { ok: true, message: `${name} quedó guardada, sin publicar.` };
+  return {
+    ok: true,
+    message: shop.isOpen ? `${name} ya está en tu tienda.` : `${name} quedó lista. Se verá cuando toques «Abrir al público».`,
+  };
 }
 
 export async function updateDesign(fd: FormData): Promise<ActionResult> {
@@ -155,6 +191,11 @@ export async function publishAll(fd: FormData): Promise<ActionResult> {
 export async function removePhoto(fd: FormData): Promise<ActionResult> {
   const userId = await requireUserId();
   const id = text(fd, "id", 40);
+  const [piece] = await db
+    .select({ pattern: braceletDesigns.pattern })
+    .from(braceletDesigns)
+    .where(and(eq(braceletDesigns.id, id), eq(braceletDesigns.userId, userId)));
+  if (piece && isPhotoOnly(piece.pattern)) return fail("Esta pieza solo tiene su foto: cámbiala o elimina la pieza.");
   const removed = await db.transaction(async (tx) => {
     const [design] = await tx
       .update(braceletDesigns)
@@ -263,7 +304,7 @@ export async function advanceOrder(fd: FormData): Promise<ActionResult> {
         .set({ stock: sql`greatest(${braceletBeads.stock} - ${n}, 0)` })
         .where(eq(braceletBeads.id, bead.id));
     }
-    return { ok: true, message: "En producción. Descontamos las cuentas del inventario." };
+    return { ok: true, message: need.length ? "En producción. Descontamos las cuentas del inventario." : "En producción." };
   }).catch((e: unknown): ActionResult => {
     if (e instanceof ShortError) return { ok: false, error: e.message, short: true };
     throw e;

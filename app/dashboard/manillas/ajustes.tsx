@@ -3,15 +3,16 @@ import type { braceletShop } from "@/lib/db/schema/manillas";
 import { ActionForm } from "./action-form";
 import { updateShop } from "./actions";
 
-export function Ajustes({ shop, isMain, noticePhone }: { shop: typeof braceletShop.$inferSelect; isMain: boolean; noticePhone: string | null }) {
+export function Ajustes({ shop, link, noticePhone }: { shop: typeof braceletShop.$inferSelect; link: string; noticePhone: string | null }) {
   return (
-    <Card title={isMain ? "Ajustes de la tienda" : "Tus ajustes"}>
+    <Card title="Ajustes de tu tienda">
       <ActionForm action={updateShop} submitLabel="Guardar ajustes" variant="primary" className="grid gap-3">
-        {isMain && (
-          <Labeled label="Nombre de la tienda">
-            <Input name="brand" defaultValue={shop.brand} maxLength={60} required className="w-full" />
-          </Labeled>
-        )}
+        <p className="text-body text-ink-muted [overflow-wrap:anywhere]">
+          Tu página: <a href={link} className="focus-ring rounded-ui-sm text-accent-text hover:underline">{link}</a>
+        </p>
+        <Labeled label="Nombre de la tienda">
+          <Input name="brand" defaultValue={shop.brand} maxLength={60} required className="w-full" />
+        </Labeled>
         <Labeled label="Tu nombre en tus piezas">
           <Input name="sellerName" defaultValue={shop.sellerName ?? ""} maxLength={40} className="w-full" />
         </Labeled>

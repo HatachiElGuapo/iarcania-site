@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { and, count, eq, gte } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { orderNotice } from "@/lib/manillas/notice";
 import { notifySeller } from "@/lib/manillas/notify";
 import { workshopUserId } from "@/lib/manillas/session";
-import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
+import { getBeads, getSellerShop, getShop, getShopById, sellerLabel } from "@/lib/manillas/shop";
 import { clientIp, publicOrigin, trackPath } from "@/lib/manillas/host";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
 import {
@@ -30,7 +30,7 @@ import { throttle } from "@/lib/throttle";
 // valida acá y el precio SIEMPRE se calcula en el servidor.
 
 export type OrderInput = {
-  sellerId: string | null; // quién teje un diseño propio; si es de catálogo, manda el dueño del diseño
+  sellerId: string; // la tienda donde se encarga
   designId: string | null; // el diseño de catálogo (o del que partió el propio)
   pattern: Pattern | null; // null = el de catálogo tal cual
   wristCm: number;
@@ -56,11 +56,11 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
   if (typeof input !== "object" || input === null) return fail("Pedido no válido.");
   if (input.website) return fail("Pedido no válido.");
 
-  const [main, session] = await Promise.all([getShop(), auth()]);
-  if (!main) return fail("La tienda todavía no está disponible.");
-  const viewerId = workshopUserId(session) ?? undefined;
-  const sellers = await getSellers(viewerId);
-  if (!main.isOpen && !sellers.some((x) => x.userId === viewerId)) return fail("La tienda está cerrada por ahora.");
+  if (typeof input.sellerId !== "string" || !UUID.test(input.sellerId)) return fail("Pedido no válido.");
+  const [shop, main, session] = await Promise.all([getShopById(input.sellerId), getShop(), auth()]);
+  if (!shop) return fail("La tienda todavía no está disponible.");
+  const isMine = workshopUserId(session) === shop.userId;
+  if (!shop.isOpen && !isMine) return fail("La tienda está cerrada por ahora.");
 
   const name = String(input.name ?? "").trim().slice(0, 60);
   const phone = whatsappNumber(String(input.phone ?? "").slice(0, 30));
@@ -74,7 +74,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
   }
 
   // Las muestras solo se pueden pedir en la vista previa de quien administra.
-  const sample = main.isOpen || viewerId !== main.userId ? undefined : SAMPLE_DESIGNS.find((d) => d.id === input.designId);
+  const sample = shop.isOpen || shop.id !== main?.id ? undefined : SAMPLE_DESIGNS.find((d) => d.id === input.designId);
   const [saved] =
     typeof input.designId === "string" && UUID.test(input.designId)
       ? await db
@@ -83,20 +83,13 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
           .where(
             and(
               eq(braceletDesigns.id, input.designId),
-              inArray(braceletDesigns.userId, sellers.map((x) => x.userId)),
+              eq(braceletDesigns.userId, shop.userId),
               eq(braceletDesigns.isPublished, true),
             ),
           )
           .limit(1)
       : [];
   const design = saved ?? sample;
-  // El pedido (y su pago) es de quien vende la pieza.
-  const shop = saved
-    ? sellers.find((x) => x.userId === saved.userId)
-    : sample
-      ? main
-      : sellers.find((x) => x.id === input.sellerId);
-  if (!shop) return fail("Esa manilla ya no está en el catálogo.");
   const beads = await getBeads(shop.userId);
 
   let pattern: Pattern;
@@ -149,11 +142,12 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     .returning({ id: braceletOrders.id, number: braceletOrders.number });
 
   const nameOf = new Map(beads.map((b) => [b.code, b.name]));
+  const colors = Object.keys(countBeads(pattern, wristCm)).map((c) => nameOf.get(c) ?? c);
   const message = [
     `Hola, soy ${name}. Hice el pedido #${order.number}:`,
     `${quantity} ${pattern.earring ? (quantity === 1 ? "par" : "pares") : ""} x ${designName}`.replace("  ", " "),
     ...(pattern.earring ? [] : [`Muñeca: ${wristCm} cm`]),
-    `Colores: ${Object.keys(countBeads(pattern, wristCm)).map((c) => nameOf.get(c) ?? c).join(", ")}`,
+    ...(colors.length ? [`Colores: ${colors.join(", ")}`] : []),
     ...(notes ? [`Notas: ${notes}`] : []),
     `Total: ${unitPrice == null ? "por confirmar" : priceLabel(unitPrice * quantity)}`,
     `Cómo va: ${publicOrigin(h.get("host"))}${trackPath(order.id)}`,
@@ -164,7 +158,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
       shop.userId,
       orderNotice({
         number: order.number,
-        brand: main.brand,
+        brand: shop.brand,
         customer: name,
         phone,
         design: designName,

@@ -8,7 +8,7 @@ import { braceletDesigns, braceletOrders, braceletShop } from "@/lib/db/schema/m
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui";
 import { noticePhone } from "@/lib/manillas/notify";
 import { workshopUserId } from "@/lib/manillas/session";
-import { publicOrigin } from "@/lib/manillas/host";
+import { publicOrigin, storePath } from "@/lib/manillas/host";
 import { getBeads, getSellerShop, getShop } from "@/lib/manillas/shop";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
 import { NOTEBOOK_DESIGNS } from "@/lib/manillas/sketches";
@@ -37,7 +37,7 @@ export default async function ManillasTallerPage({
       <div className={`${s.root} ${manillasFonts} p-4 pb-28 md:p-8`}>
         <PageHeader title="Manillas" />
         {main ? (
-          <EmptyState icon="📿">Tu cuenta no vende en esta tienda. Pídele un enlace de invitación a quien la administra.</EmptyState>
+          <EmptyState icon="📿">Tu cuenta no tiene tienda. Pídele un enlace de invitación a quien la administra.</EmptyState>
         ) : (
           <Card title="Crear la tienda">
             <p className="mb-3 max-w-prose text-body text-ink-muted">
@@ -67,7 +67,7 @@ export default async function ManillasTallerPage({
     // De los demás vendedores solo el nombre y si se ven: sus ventas son suyas.
     isMain
       ? db
-          .select({ id: braceletShop.id, sellerName: braceletShop.sellerName, brand: braceletShop.brand, isOpen: braceletShop.isOpen })
+          .select({ id: braceletShop.id, sellerName: braceletShop.sellerName, brand: braceletShop.brand, slug: braceletShop.slug, isOpen: braceletShop.isOpen })
           .from(braceletShop)
           .where(ne(braceletShop.id, main.id))
           .orderBy(asc(braceletShop.createdAt))
@@ -88,10 +88,12 @@ export default async function ManillasTallerPage({
     ...(isMain ? [{ id: "vendedores", label: "Vendedores" }] : []),
     { id: "ajustes", label: "Ajustes" },
   ];
-  const tab = tabs.find((x) => x.id === ver)?.id ?? "pedidos";
+  const tab = tabs.find((x) => x.id === ver)?.id ?? (orders.length ? "pedidos" : "catalogo"); // sin pedidos, lo primero es subir piezas
+  const origin = publicOrigin((await headers()).get("host"));
+  const store = storePath(shop);
   const missing = [
     ...(shop.whatsapp ? [] : [{ href: "/dashboard/manillas?ver=ajustes", text: "guardar tu WhatsApp para pedidos" }]),
-    ...(published ? [] : [{ href: "/dashboard/manillas?ver=catalogo", text: "publicar al menos una pieza" }]),
+    ...(published ? [] : [{ href: "/dashboard/manillas?ver=catalogo", text: "subir y publicar al menos una manilla" }]),
   ];
 
   return (
@@ -101,13 +103,13 @@ export default async function ManillasTallerPage({
         subtitle={`Pedidos activos: ${active} · Piezas publicadas: ${published}`}
         actions={
           <>
-            <Badge tone={shop.isOpen ? "success" : "neutral"}>{isMain ? (shop.isOpen ? "Abierta" : "Cerrada") : shop.isOpen ? "A la vista" : "Ocultas"}</Badge>
+            <Badge tone={shop.isOpen ? "success" : "neutral"}>{shop.isOpen ? "Abierta" : "Cerrada"}</Badge>
             <Button href="/dashboard/manillas/tejer" variant="secondary" size="sm">Mesa de tejido</Button>
-            <Button href="/manillas" variant="secondary" size="sm">Ver tienda</Button>
+            <Button href={store} variant="secondary" size="sm">Ver tienda</Button>
             <ActionForm
               action={setShopOpen}
               hidden={{ open: shop.isOpen ? "0" : "1" }}
-              submitLabel={isMain ? (shop.isOpen ? "Cerrar tienda" : "Abrir al público") : shop.isOpen ? "Ocultar mis piezas" : "Mostrar mis piezas"}
+              submitLabel={shop.isOpen ? "Cerrar tienda" : "Abrir al público"}
               variant={shop.isOpen ? "secondary" : "primary"}
             />
           </>
@@ -116,7 +118,7 @@ export default async function ManillasTallerPage({
 
       <nav className={s.tabs} aria-label="Secciones del taller">
         {tabs.map((x) => (
-          <a key={x.id} href={x.id === "pedidos" ? "/dashboard/manillas" : `/dashboard/manillas?ver=${x.id}`} aria-current={x.id === tab ? "page" : undefined}>
+          <a key={x.id} href={`/dashboard/manillas?ver=${x.id}`} aria-current={x.id === tab ? "page" : undefined}>
             {x.label}
           </a>
         ))}
@@ -124,7 +126,7 @@ export default async function ManillasTallerPage({
 
       {!shop.isOpen && missing.length > 0 && (
         <p className={s.todo}>
-          {isMain ? "Para abrir la tienda te falta " : "Para mostrar tus piezas te falta "}
+          Para abrir tu tienda te falta{" "}
           {missing.map((m, i) => (
             <Fragment key={m.href}>
               {i > 0 && " y "}
@@ -136,12 +138,12 @@ export default async function ManillasTallerPage({
       )}
 
       {tab === "pedidos" && (
-        <Pedidos orders={orders} shop={shop} hex={hex} estado={estado} origin={publicOrigin((await headers()).get("host"))} />
+        <Pedidos orders={orders} shop={shop} hex={hex} estado={estado} origin={origin} photos={new Map(designs.map((d) => [d.id, d.photo]))} />
       )}
-      {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} q={q} />}
+      {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} store={store} q={q} />}
       {tab === "inventario" && <div className="max-w-[560px]"><Inventario beads={beads} /></div>}
-      {tab === "vendedores" && <div className="max-w-[640px]"><Vendedores others={others} /></div>}
-      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} isMain={isMain} noticePhone={await noticePhone(userId, shop.whatsapp)} /></div>}
+      {tab === "vendedores" && <div className="max-w-[640px]"><Vendedores others={others} origin={origin} /></div>}
+      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} link={origin + store} noticePhone={await noticePhone(userId, shop.whatsapp)} /></div>}
     </div>
   );
 }

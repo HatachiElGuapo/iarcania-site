@@ -8,6 +8,7 @@ import {
   ORDER_FLOW,
   STATUS_LABEL,
   cop,
+  isPhotoOnly,
   priceLabel,
   totalBeads,
   type OrderStatus,
@@ -50,11 +51,13 @@ export function Pedidos({
   hex,
   estado,
   origin,
+  photos,
 }: {
   orders: Order[];
   shop: typeof braceletShop.$inferSelect;
   hex: HexByCode;
   estado?: string;
+  photos: ReadonlyMap<string, string | null>; // por diseño, para las piezas que solo tienen foto
   origin: string; // dirección pública de la tienda
 }) {
   const active = orders.filter((o) => o.status !== "entregado");
@@ -112,7 +115,12 @@ export function Pedidos({
           const status = o.status as OrderStatus;
           return (
             <article key={o.id} className="flex flex-wrap gap-3 border-b border-line p-3.5 last:border-b-0">
-              <BraceletCanvas pattern={o.pattern} hex={hex} wristCm={o.wristCm} className="h-[72px] w-[96px] shrink-0" />
+              {!isPhotoOnly(o.pattern) ? (
+                <BraceletCanvas pattern={o.pattern} hex={hex} wristCm={o.wristCm} className="h-[72px] w-[96px] shrink-0" />
+              ) : photos.get(o.designId ?? "") ? (
+                // eslint-disable-next-line @next/next/no-img-element -- ya viene achicada
+                <img src={photos.get(o.designId ?? "")!} alt="" loading="lazy" className="h-[72px] w-[96px] shrink-0 rounded-ui-sm object-cover" />
+              ) : null}
               <div className="min-w-[180px] flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[13px] font-medium text-ink">#{o.number} {o.designName}</span>
@@ -163,7 +171,7 @@ export function Pedidos({
                     />
                   </>
                 )}
-                {status === "en_produccion" && (
+                {status === "en_produccion" && !isPhotoOnly(o.pattern) && (
                   <Button href={`/dashboard/manillas/tejer?pieza=${o.id}`} variant="secondary" size="sm">Tejer</Button>
                 )}
                 <a href={notifyUrl(o, origin)} target="_blank" rel="noopener" className="focus-ring rounded-ui-sm px-1 py-2.5 text-body text-accent-text hover:underline">

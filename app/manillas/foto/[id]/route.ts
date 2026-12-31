@@ -5,7 +5,7 @@ import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletPhotos, braceletShop } from "@/lib/db/schema/manillas";
 import { MAX_PHOTO_BYTES, isJpeg, photoPath } from "@/lib/manillas/piece-photo";
 import { workshopUserId } from "@/lib/manillas/session";
-import { getSellerShop, getShop } from "@/lib/manillas/shop";
+import { getSellerShop } from "@/lib/manillas/shop";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Ctx = { params: Promise<{ id: string }> };
@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     .where(eq(braceletPhotos.designId, id))
     .limit(1);
   if (!row) return missing;
-  const isPublic = row.isPublished && row.isOpen && !!(await getShop())?.isOpen;
+  const isPublic = row.isPublished && row.isOpen;
   if (!isPublic && workshopUserId(await auth()) !== row.userId) return missing;
   return new Response(new Uint8Array(row.data), {
     headers: {

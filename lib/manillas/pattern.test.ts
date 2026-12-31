@@ -6,10 +6,12 @@ import {
   customPrice,
   designPriceLabel,
   drawingSpan,
+  isPhotoOnly,
   isRecolor,
   nextStatus,
   parseMoney,
   parsePattern,
+  photoOnlyPattern,
   totalBeads,
   whatsappNumber,
   fillArea,
@@ -138,4 +140,15 @@ test("llenar pinta solo la zona que se toca", () => {
 test("swapColor junta los dos colores en uno", () => {
   const p = { rows: 1, length: 3, repeats: false, palette: ["B", "N", "R"], cells: [0, 1, 2] };
   assert.deepEqual(swapColor(p, "N", "R"), { ...p, palette: ["B", "R"], cells: [0, 1, 1] });
+});
+
+test("una pieza que solo tiene foto no lleva cuentas ni pasa por un diseño propio", () => {
+  const p = photoOnlyPattern(false);
+  assert.ok(isPhotoOnly(p) && !isPhotoOnly(BAN_PATTERN));
+  assert.deepEqual(countBeads(p, 16), {});
+  assert.equal(totalBeads(p, 16), 0);
+  assert.equal(designPriceLabel(null, p), "Precio por confirmar");
+  assert.equal(isRecolor(p, BAN_PATTERN), false);
+  assert.equal(parsePattern(p, codes), null);
+  assert.equal(photoOnlyPattern(true).earring, true);
 });

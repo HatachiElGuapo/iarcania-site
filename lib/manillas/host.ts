@@ -8,6 +8,23 @@ const WORKSHOP = "/dashboard/manillas";
 /** Página privada de un pedido. Su id es al azar (uuid v4): quien no tiene el enlace no la encuentra. */
 export const trackPath = (orderId: string) => `/manillas/pedido/${orderId}`;
 
+/** La página de una tienda. La de quien administra no tiene `slug`. */
+export const storePath = (shop: { slug: string | null } | null | undefined) => (shop?.slug ? `/manillas/${shop.slug}` : "/manillas");
+
+// Lo que ya existe bajo /manillas: ninguna tienda puede llamarse así.
+const TAKEN = new Set(["entrar", "unirse", "clave", "pedido", "foto", "tienda", "admin"]);
+
+/** Direcciones posibles para una tienda, de la más corta a la más larga; la última lleva `tail` para no repetirse. */
+export function storeSlugs(name: string, tail: string): string[] {
+  const full = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return [full.split("-")[0], full, `${full || "tienda"}-${tail}`].filter((x) => x.length > 1 && !TAKEN.has(x));
+}
+
 const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
 
 export const isStoreHost = (host: string | null | undefined) =>
