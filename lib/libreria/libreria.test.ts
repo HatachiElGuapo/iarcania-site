@@ -58,12 +58,12 @@ test("lo vendido y lo guardado no se puede pedir", () => {
 test("el pedido no inventa el precio que falta", () => {
   const pick = (...ids: string[]) => BOOKS.filter((b) => ids.includes(b.id));
   assert.match(orderMessage(pick("inferno", "praxis")), /Total: \$80\.000$/);
-  assert.match(orderMessage(pick("inferno", "berserk")), /Total: \$50\.000 más lo que está por confirmar$/);
-  assert.match(orderMessage(pick("berserk")), /Total: por confirmar$/);
+  assert.match(orderMessage(pick("inferno", "isaacs")), /Total: \$50\.000 más lo que está por confirmar$/);
+  assert.match(orderMessage(pick("isaacs")), /Total: por confirmar$/);
 });
 
 test("el aviso trae los libros, el total y a quién escribirle", () => {
-  const books = BOOKS.filter((b) => ["inferno", "berserk"].includes(b.id));
+  const books = BOOKS.filter((b) => ["inferno", "isaacs"].includes(b.id));
   const t = bookNotice({ number: 3, customer: "La*ura", phone: "573005550101", books, notes: null, url: "https://x.test" });
   for (const part of ["#3", "$50.000", "más lo que está por confirmar", "*Laura*", "wa.me/573005550101"]) assert.ok(t.includes(part), part);
   assert.ok(!t.includes("📝"));
