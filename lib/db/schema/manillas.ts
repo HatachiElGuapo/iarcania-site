@@ -34,6 +34,7 @@ export const braceletShop = pgTable("bracelet_shop", {
   sellerName: text("seller_name"), // cómo firma sus piezas
   whatsapp: text("whatsapp"), // solo dígitos, con indicativo (wa.me)
   paymentInfo: text("payment_info"), // cómo le pagan: se muestra al hacer un pedido con precio
+  deliveryInfo: text("delivery_info"), // ciudad, envío y tiempo de tejido: se ve en cada pieza suya
   isOpen: boolean("is_open").notNull().default(false),
   // Tarifa del diseñador: base + cuentas × precio por cuenta.
   basePrice: money("base_price"),

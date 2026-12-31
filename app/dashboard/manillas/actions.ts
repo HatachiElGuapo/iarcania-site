@@ -79,6 +79,7 @@ export async function updateShop(fd: FormData): Promise<ActionResult> {
   if (!brand) return fail("Ponle un nombre a la tienda.");
   const sellerName = text(fd, "sellerName", 40) || null;
   const paymentInfo = text(fd, "paymentInfo", 200) || null;
+  const deliveryInfo = text(fd, "deliveryInfo", 300) || null;
   const rawPhone = text(fd, "whatsapp", 30);
   const whatsapp = rawPhone ? whatsappNumber(rawPhone) : null;
   if (rawPhone && !whatsapp) return fail("Ese WhatsApp no parece válido.");
@@ -92,7 +93,7 @@ export async function updateShop(fd: FormData): Promise<ActionResult> {
   if (shop.isOpen && !whatsapp) return fail("Mientras tus piezas estén a la vista hace falta un WhatsApp.");
   await db
     .update(braceletShop)
-    .set({ brand, sellerName, whatsapp, paymentInfo, basePrice, beadPrice, beadCost, kitCost })
+    .set({ brand, sellerName, whatsapp, paymentInfo, deliveryInfo, basePrice, beadPrice, beadCost, kitCost })
     .where(eq(braceletShop.userId, userId));
   refresh();
   return { ok: true, message: "Ajustes guardados." };

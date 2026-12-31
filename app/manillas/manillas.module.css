@@ -37,6 +37,7 @@
 .accent { color: var(--ac); }
 .root .sub { color: var(--mu); margin: 12px 0 0; max-width: 46ch; }
 .sub + .bar { margin-top: 18px; }
+.delivery { white-space: pre-line; }
 .root .note { font-size: 15px; color: var(--mu); margin-top: 8px; }
 
 .root .preview { position: relative; z-index: 1; max-width: none; background: var(--ac); color: var(--on); text-align: center; padding: 9px 16px; font-size: 15px; }

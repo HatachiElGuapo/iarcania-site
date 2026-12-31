@@ -442,6 +442,13 @@
       "when": 1798561962987,
       "tag": "0062_libreria",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798736127523,
+      "tag": "0063_manillas_entrega",
+      "breakpoints": true
     }
   ]
 }

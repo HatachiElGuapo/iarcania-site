@@ -23,7 +23,7 @@ import { MOTIF_NAMES, blankFigure, colorways, makeMotif } from "@/lib/manillas/m
 import { createOrder, saveDesign, type OrderResult } from "./actions";
 import s from "./manillas.module.css";
 
-type Seller = { id: string; name: string; rule: PriceRule; beads: BeadColor[] };
+type Seller = { id: string; name: string; delivery: string | null; rule: PriceRule; beads: BeadColor[] };
 /** Cada vendedor tiene sus propios colores: el mismo código puede no ser el mismo tono. */
 type Stall = Seller & { hex: Record<string, string>; codes: ReadonlySet<string> };
 type Design = {
@@ -157,7 +157,7 @@ export function Tienda({
         <div className={s.in}><a className={s.accent} href="/manillas/entrar">Administrar</a><br />Tejidas a mano, por encargo. Precios en pesos colombianos.
           {samples.length > 0 && " Las manillas marcadas «Muestra» son inventadas y no salen al abrir la tienda."}</div>
       </footer>
-      {asking && <Pedido asking={asking} onClose={() => setAsking(null)} />}
+      {asking && <Pedido asking={asking} delivery={stallOf(stalls, asking.sellerId).delivery} onClose={() => setAsking(null)} />}
     </>
   );
 }
@@ -191,7 +191,7 @@ function Catalogo({
   const [kind, setKind] = useState<"manillas" | "aretes" | null>(null);
   const [wristCm, setWristCm] = useState(16);
   const design = designs.find((d) => d.id === id) ?? designs[0];
-  const { hex, codes, name: sellerName } = stallOf(stalls, design?.sellerId ?? "");
+  const { hex, codes, name: sellerName, delivery } = stallOf(stalls, design?.sellerId ?? "");
   const combos = useMemo(() => (design ? colorways(design.pattern, codes) : []), [design, codes]);
   const several = stalls.length > 1;
   const themes = [...new Set(designs.flatMap((d) => (d.theme ? [d.theme] : [])))];
@@ -266,6 +266,7 @@ function Catalogo({
                 <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>Foto real</button>
               </div>
             )}
+            {delivery && <p className={`${s.sub} ${s.delivery}`}>{delivery}</p>}
           </div>
           <div className={s.buy}>
             <span className={design.price == null ? s.priceTbd : s.price}>{designPriceLabel(design.price, design.pattern)}</span>
@@ -662,7 +663,7 @@ function GuardarDiseno({ pattern }: { pattern: Pattern }) {
   );
 }
 
-function Pedido({ asking, onClose }: { asking: Asking; onClose: () => void }) {
+function Pedido({ asking, delivery, onClose }: { asking: Asking; delivery: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [wristCm, setWristCm] = useState(asking.wristCm);
   const [busy, setBusy] = useState(false);
@@ -731,6 +732,7 @@ function Pedido({ asking, onClose }: { asking: Asking; onClose: () => void }) {
           <h2>{asking.name}</h2>
           <p className={s.sub}>{asking.price == null ? asking.priceText : `${asking.priceText} por ${asking.earring ? "par" : "unidad"}`}</p>
           {asking.seller && <p className={s.sub}>Le compras a {asking.seller}.</p>}
+          {delivery && <p className={`${s.sub} ${s.delivery}`}>{delivery}</p>}
           <label>Nombre<input name="name" required maxLength={60} autoComplete="name" /></label>
           <label>Tu WhatsApp<input name="phone" type="tel" required maxLength={30} autoComplete="tel" /></label>
           <div className={s.two}>
