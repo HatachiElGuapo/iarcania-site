@@ -10,6 +10,8 @@ export const SELLER_ROLE = "vendedor";
 
 /** Rol de la sesión que se abre en la dirección pública de la librería. */
 export const LIBRARIAN_ROLE = "libreria";
+/** Rol de la sesión que alguien del panel abre en la dirección pública de las manillas. */
+export const STORE_OWNER_ROLE = "manillas";
 
 export const authConfig = {
   // Auth.js v5 rechaza el host por defecto ("UntrustedHost") fuera de
@@ -41,13 +43,16 @@ export const authConfig = {
       return token;
     },
     session({ session, token }) {
-      // Quien entra por la dirección pública de la librería solo maneja la
-      // librería. Sin `user`, todo lo demás del panel lo trata como si no hubiera
+      // Quien entra con la cuenta del panel por una dirección pública solo maneja
+      // esa tienda (librería o manillas). Sin `user`, todo lo demás del panel lo trata como si no hubiera
       // entrado: con esa contraseña desde internet no se llega a lo personal.
       if (token.role === LIBRARIAN_ROLE) {
         // `user: undefined` va escrito a propósito: si falta, auth() lo rellena con
         // los datos del token y la sesión volvería a servir para todo el panel.
         return { user: undefined, expires: session.expires, bookstoreUserId: token.id as string } as unknown as typeof session;
+      }
+      if (token.role === STORE_OWNER_ROLE) {
+        return { user: undefined, expires: session.expires, braceletUserId: token.id as string } as unknown as typeof session;
       }
       if (session.user) {
         session.user.id = token.id as string;

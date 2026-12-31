@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { manillasFonts } from "@/components/manillas/font";
+import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getSellerShop, getShop } from "@/lib/manillas/shop";
 import { SAMPLE_DESIGNS, STARTER_BEADS } from "@/lib/manillas/motifs";
 import { GROUP_NAMES, NOTEBOOK_DESIGNS } from "@/lib/manillas/sketches";
@@ -23,9 +24,8 @@ export default async function TejerPage({
 }: {
   searchParams: Promise<{ pieza?: string; completa?: string }>;
 }) {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
-  const userId = session.user.id;
+  const userId = workshopUserId(await auth());
+  if (!userId) redirect("/login");
   const [shop, main] = await Promise.all([getSellerShop(userId), getShop()]);
   if (!shop) redirect("/dashboard/manillas");
   const isMain = main?.id === shop.id;

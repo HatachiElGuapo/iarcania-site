@@ -8,6 +8,7 @@ import { SELLER_ROLE } from "@/lib/auth.config";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
 import { braceletBeads, braceletInvites, braceletShop } from "@/lib/db/schema/manillas";
+import { workshopUserId } from "@/lib/manillas/session";
 import { findInvite, passwordError } from "@/lib/manillas/invites";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
 import { getSellerShop } from "@/lib/manillas/shop";
@@ -21,10 +22,10 @@ export async function joinShop(input: { token: string; email: string; password: 
   const invite = await findInvite(String(input?.token ?? ""));
   if (!invite) return fail(SPENT);
   const session = await auth();
-  const currentId = session?.user?.id;
+  const currentId = workshopUserId(session);
   if (currentId && (await getSellerShop(currentId))) return fail("Tu cuenta ya vende en esta tienda.");
 
-  const email = currentId ? (session.user.email ?? "") : String(input.email ?? "").trim().toLowerCase();
+  const email = currentId ? (session?.user?.email ?? "") : String(input.email ?? "").trim().toLowerCase();
   let passwordHash = "";
   if (!currentId) {
     const password = String(input.password ?? "");

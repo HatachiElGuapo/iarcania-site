@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders, braceletShop } from "@/lib/db/schema/manillas";
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui";
+import { workshopUserId } from "@/lib/manillas/session";
 import { publicOrigin } from "@/lib/manillas/host";
 import { getBeads, getSellerShop, getShop } from "@/lib/manillas/shop";
 import { STARTER_BEADS } from "@/lib/manillas/motifs";
@@ -25,9 +26,8 @@ export default async function ManillasTallerPage({
 }: {
   searchParams: Promise<{ ver?: string; estado?: string; q?: string }>;
 }) {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
-  const userId = session.user.id;
+  const userId = workshopUserId(await auth());
+  if (!userId) redirect("/login");
   const { ver, estado, q } = await searchParams;
   const [main, shop] = await Promise.all([getShop(), getSellerShop(userId)]);
 

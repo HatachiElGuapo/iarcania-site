@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { manillasFonts } from "@/components/manillas/font";
 import { auth } from "@/lib/auth";
 import { findInvite } from "@/lib/manillas/invites";
+import { workshopUserId } from "@/lib/manillas/session";
 import { getSellerShop, getShop } from "@/lib/manillas/shop";
 import { Unirse } from "./unirse";
 import s from "../../manillas.module.css";
@@ -18,7 +19,8 @@ export const metadata: Metadata = {
 export default async function UnirsePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const [invite, shop, session] = await Promise.all([findInvite(token), getShop(), auth()]);
-  const already = session?.user?.id ? await getSellerShop(session.user.id) : null;
+  const userId = workshopUserId(session);
+  const already = userId ? await getSellerShop(userId) : null;
 
   return (
     <main className={`${s.root} ${manillasFonts}`}>

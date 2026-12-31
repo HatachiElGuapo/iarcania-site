@@ -6,6 +6,7 @@ import { and, count, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
+import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { clientIp, publicOrigin, trackPath } from "@/lib/manillas/host";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
@@ -67,7 +68,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
 
   const [main, session] = await Promise.all([getShop(), auth()]);
   if (!main) return fail("La tienda todavía no está disponible.");
-  const viewerId = session?.user?.id;
+  const viewerId = workshopUserId(session) ?? undefined;
   const sellers = await getSellers(viewerId);
   if (!main.isOpen && !sellers.some((x) => x.userId === viewerId)) return fail("La tienda está cerrada por ahora.");
 
@@ -186,8 +187,8 @@ export async function saveDesign(input: {
   name: string;
   pattern: Pattern;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const session = await auth();
-  const shop = session?.user?.id ? await getSellerShop(session.user.id) : null;
+  const userId = workshopUserId(await auth());
+  const shop = userId ? await getSellerShop(userId) : null;
   if (!shop) return { ok: false, error: "No autorizado." };
   const name = String(input?.name ?? "").trim().slice(0, 60);
   if (!name) return { ok: false, error: "Ponle un nombre." };

@@ -7,6 +7,7 @@ import { Wordmark } from "@/components/brand/logo";
 import { NavLinks } from "@/components/app/nav-links";
 import { getHouseholdPeople } from "@/lib/plan/household";
 import { isLibrarian } from "@/lib/libreria/session";
+import { isStoreOwner } from "@/lib/manillas/session";
 import { LogoutButton } from "@/components/app/logout-button";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { ToastProvider } from "@/components/ui/toast";
@@ -29,11 +30,11 @@ export default async function DashboardLayout({
 }) {
   const session = await auth();
   if (!session) redirect("/login");
-  if (isLibrarian(session) || session.user?.role === SELLER_ROLE) {
+  if (isLibrarian(session) || isStoreOwner(session) || session.user?.role === SELLER_ROLE) {
     return (
       <ToastProvider>
         <header className="flex items-center justify-between gap-4 border-b border-line bg-surface-sunken px-4 py-3 md:px-8">
-          <span className="truncate text-xs text-ink-muted">{isLibrarian(session) ? "Tu librería" : (session.user?.name ?? session.user?.email)}</span>
+          <span className="truncate text-xs text-ink-muted">{isLibrarian(session) ? "Tu librería" : isStoreOwner(session) ? "Tus manillas" : (session.user?.name ?? session.user?.email)}</span>
           <LogoutButton />
         </header>
         <main className="min-h-screen min-w-0 bg-canvas">{children}</main>
