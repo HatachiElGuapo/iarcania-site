@@ -12,6 +12,7 @@ import {
   braceletDesigns,
   braceletInvites,
   braceletPasswordResets,
+  braceletPhotos,
   braceletOrders,
   braceletShop,
 } from "@/lib/db/schema/manillas";
@@ -149,6 +150,23 @@ export async function publishAll(fd: FormData): Promise<ActionResult> {
   await db.update(braceletDesigns).set({ isPublished }).where(eq(braceletDesigns.userId, userId));
   refresh();
   return { ok: true, message: isPublished ? "Todas publicadas. Quita las que no quieras vender." : "Ya no hay piezas tuyas en la tienda." };
+}
+
+export async function removePhoto(fd: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const id = text(fd, "id", 40);
+  const removed = await db.transaction(async (tx) => {
+    const [design] = await tx
+      .update(braceletDesigns)
+      .set({ photo: null })
+      .where(and(eq(braceletDesigns.id, id), eq(braceletDesigns.userId, userId)))
+      .returning({ id: braceletDesigns.id });
+    if (design) await tx.delete(braceletPhotos).where(eq(braceletPhotos.designId, design.id));
+    return !!design;
+  });
+  if (!removed) return fail("No encontré esa pieza.");
+  refresh();
+  return { ok: true, message: "Foto quitada." };
 }
 
 export async function deleteDesign(fd: FormData) {

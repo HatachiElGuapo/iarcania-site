@@ -21,7 +21,7 @@ export function Ajustes({ shop, isMain, noticePhone }: { shop: typeof braceletSh
         <p className="text-meta text-ink-muted">
           {noticePhone
             ? `Cuando alguien te encargue algo, te llega un aviso al WhatsApp terminado en ${noticePhone.slice(-4)}.`
-            : "Tu cuenta no tiene un WhatsApp para avisos: revisa los encargos en Pedidos."}
+            : "Guarda tu WhatsApp y te llega un aviso cuando alguien te encargue algo."}
         </p>
         <Labeled label="Cómo te pagan">
           <Textarea name="paymentInfo" defaultValue={shop.paymentInfo ?? ""} maxLength={200} rows={2} placeholder="Nequi, Daviplata o cuenta, y a nombre de quién" className="w-full" />

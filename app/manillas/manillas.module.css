@@ -52,7 +52,7 @@
 
 .stageBg { margin-top: -108px; padding-top: 108px; background: radial-gradient(70% 640px at 50% 350px, #4a4e53, #2e3134 60%, #25272a); }
 .root .big { aspect-ratio: 2 / 1; max-width: 1000px; margin: auto; touch-action: pan-y; cursor: grab; }
-.photo { display: block; height: clamp(380px, 50vw, 620px); width: auto; margin: 0 auto 26px; }
+.photo { display: block; height: clamp(380px, 50vw, 620px); width: auto; max-width: 100%; object-fit: contain; margin: 0 auto 26px; }
 .detail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 22px 50px; align-items: end; padding-bottom: 44px; }
 .buy { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
 .root .buy label { display: flex; align-items: center; gap: 10px; }

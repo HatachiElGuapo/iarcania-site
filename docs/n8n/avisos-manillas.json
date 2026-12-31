@@ -1,0 +1,181 @@
+{
+  "id": "AvisosManillas01",
+  "name": "Avisos a vendedores de manillas",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "nodes": [
+    {
+      "id": "cada-minuto",
+      "name": "Cada Minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "avisos-pendientes",
+      "name": "Avisos Pendientes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE bracelet_notices SET tries = tries + 1\nWHERE id IN (SELECT id FROM bracelet_notices WHERE sent_at IS NULL AND tries < 3 AND created_at > now() - interval '1 hour' ORDER BY created_at LIMIT 10)\nRETURNING id, phone, message",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "EkAPkSwXxmt5Ktpy",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "procesar-uno-por-uno",
+      "name": "Procesar Uno Por Uno",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "enviar-aviso",
+      "name": "Enviar Aviso",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"number\": $json.phone, \"text\": $json.message } }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Zh6vtLUgwOUp7HNc",
+          "name": "Evolution API - Agente CEO"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "marcar-enviado",
+      "name": "Marcar Enviado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE bracelet_notices SET sent_at = now() WHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ $('Procesar Uno Por Uno').item.json.id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "EkAPkSwXxmt5Ktpy",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada Minuto": {
+      "main": [
+        [
+          {
+            "node": "Avisos Pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisos Pendientes": {
+      "main": [
+        [
+          {
+            "node": "Procesar Uno Por Uno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Uno Por Uno": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Enviar Aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Aviso": {
+      "main": [
+        [
+          {
+            "node": "Marcar Enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Procesar Uno Por Uno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Enviado": {
+      "main": [
+        [
+          {
+            "node": "Procesar Uno Por Uno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

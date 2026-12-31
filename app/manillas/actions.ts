@@ -175,6 +175,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
         notes,
         url: `${publicOrigin(h.get("host"))}/dashboard/manillas`,
       }),
+      shop.whatsapp,
     );
   }
 
