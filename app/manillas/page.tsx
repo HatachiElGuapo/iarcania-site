@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { manillasFonts } from "@/components/manillas/font";
 import { auth } from "@/lib/auth";
 import { workshopUserId } from "@/lib/manillas/session";
-import { getBeads, getPublishedDesigns, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
+import { getBeads, getHiddenDesigns, getPublishedDesigns, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { SAMPLE_DESIGNS } from "@/lib/manillas/motifs";
 import { Tienda } from "./tienda";
 import s from "./manillas.module.css";
@@ -65,6 +65,8 @@ export default async function ManillasPage() {
       };
     }),
   );
+  // Lo que aún no se publica solo lo ve su dueño, y solo en el diseñador.
+  const hidden = mine ? await getHiddenDesigns(mine.userId) : [];
   return (
     <div className={`${s.root} ${manillasFonts}`}>
       <Tienda
@@ -72,7 +74,10 @@ export default async function ManillasPage() {
         sellers={stalls.map((x) => x.seller)}
         designs={stalls.flatMap((x) => x.designs)}
         samples={shop.isOpen || mine?.id !== shop.id ? [] : SAMPLE_DESIGNS.map((d) => ({ ...d, sellerId: shop.id }))}
-        isSeller={!!mine}
+        hidden={hidden.map(({ id, name, theme, description, price, photo, pattern }) => ({
+          id, sellerId: mine!.id, name, theme, description, price, photo, pattern, hidden: true,
+        }))}
+        mySellerId={mine?.id ?? null}
         isHidden={!!mine && !mine.isOpen}
         isOpen={shop.isOpen}
       />

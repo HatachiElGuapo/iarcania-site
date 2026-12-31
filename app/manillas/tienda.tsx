@@ -21,29 +21,13 @@ import {
 } from "@/lib/manillas/pattern";
 import { MOTIF_NAMES, blankFigure, colorways, makeMotif } from "@/lib/manillas/motifs";
 import { createOrder, saveDesign, type OrderResult } from "./actions";
+import { WristSelect, stallOf, type Asking, type Design, type Draft, type Seller, type Stall } from "./comun";
+import { Disenador } from "./disenador";
 import s from "./manillas.module.css";
 
-type Seller = { id: string; name: string; delivery: string | null; rule: PriceRule; beads: BeadColor[] };
-/** Cada vendedor tiene sus propios colores: el mismo código puede no ser el mismo tono. */
-type Stall = Seller & { hex: Record<string, string>; codes: ReadonlySet<string> };
-type Design = {
-  id: string;
-  sellerId: string;
-  name: string;
-  theme: string | null;
-  description: string | null;
-  price: number | null;
-  photo: string | null;
-  pattern: Pattern;
-};
 const isSample = (d: Design) => d.id.startsWith("muestra-");
-const ROW_NAME: Record<number, string> = { 5: "Fina", 7: "Media", 9: "Ancha", 11: "Extra" };
-type Draft = { pattern: Pattern; wristCm: number; designId: string | null; sellerId: string };
-type Asking = { name: string; sellerId: string; seller: string | null; price: number | null; priceText: string; designId: string | null; pattern: Pattern | null; wristCm: number; earring: boolean };
 
 const DRAFT_KEY = "manillas_borrador";
-
-const stallOf = (stalls: Stall[], id: string) => stalls.find((x) => x.id === id) ?? stalls[0];
 
 function readDraft(stalls: Stall[]): Draft | null {
   try {
@@ -62,7 +46,8 @@ export function Tienda({
   sellers,
   designs: published,
   samples,
-  isSeller,
+  hidden,
+  mySellerId,
   isHidden,
   isOpen,
 }: {
@@ -70,7 +55,8 @@ export function Tienda({
   sellers: Seller[];
   designs: Design[];
   samples: Design[];
-  isSeller: boolean;
+  hidden: Design[];
+  mySellerId: string | null;
   isHidden: boolean;
   isOpen: boolean;
 }) {
@@ -83,7 +69,9 @@ export function Tienda({
       })),
     [sellers],
   );
+  const isSeller = mySellerId != null;
   const designs = useMemo(() => [...published, ...samples], [published, samples]);
+  const editable = useMemo(() => [...published, ...hidden], [published, hidden]);
   const [view, setView] = useState<"catalogo" | "disenador">("catalogo");
   const [draft, setDraft] = useState<Draft>(() => ({
     pattern: makeMotif("Rombos", 9),
@@ -146,9 +134,9 @@ export function Tienda({
           <Disenador
             draft={draft}
             onChange={changeDraft}
-            designs={designs}
+            designs={editable}
             stalls={stalls}
-            isSeller={isSeller}
+            mySellerId={mySellerId}
             onAsk={setAsking}
           />
         )}
@@ -159,16 +147,6 @@ export function Tienda({
       </footer>
       {asking && <Pedido asking={asking} delivery={stallOf(stalls, asking.sellerId).delivery} onClose={() => setAsking(null)} />}
     </>
-  );
-}
-
-function WristSelect({ value, onChange }: { value: number; onChange: (cm: number) => void }) {
-  return (
-    <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
-      {WRIST_SIZES.map((cm) => (
-        <option key={cm} value={cm}>{cm} cm</option>
-      ))}
-    </select>
   );
 }
 
@@ -186,6 +164,7 @@ function Catalogo({
   const [id, setId] = useState(designs[0]?.id);
   const [combo, setCombo] = useState(0);
   const [photo, setPhoto] = useState(false);
+  const [moving, setMoving] = useState(true);
   const [theme, setTheme] = useState<string | null>(null);
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [kind, setKind] = useState<"manillas" | "aretes" | null>(null);
@@ -226,6 +205,8 @@ function Catalogo({
             hex={hex}
             wristCm={wristCm}
             spin
+            moving={moving}
+            onGrab={() => setMoving(false)}
             label={`${p.earring ? "" : "Manilla "}${design.name}; arrastra para girar`}
             className={`${s.big} ${p.repeats ? "" : s.figure}`}
           />
@@ -260,12 +241,17 @@ function Catalogo({
                 })}
               </div>
             )}
-            {design.photo && (
-              <div className={s.bar}>
-                <button type="button" aria-pressed={!photo} onClick={() => setPhoto(false)}>Tejido</button>
-                <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>Foto real</button>
-              </div>
-            )}
+            <div className={s.bar}>
+              {design.photo && (
+                <>
+                  <button type="button" aria-pressed={!photo} onClick={() => setPhoto(false)}>Tejido</button>
+                  <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>Foto real</button>
+                </>
+              )}
+              {!(photo && design.photo) && (
+                <button type="button" onClick={() => setMoving(!moving)}>{moving ? "Dejar quieta" : "Girar sola"}</button>
+              )}
+            </div>
             {delivery && <p className={`${s.sub} ${s.delivery}`}>{delivery}</p>}
           </div>
           <div className={s.buy}>
@@ -288,7 +274,7 @@ function Catalogo({
             >
               Encargar
             </button>
-            <button type="button" onClick={() => onEdit(design, p, wristCm)}>Cambiar colores</button>
+            <button type="button" onClick={() => onEdit(design, p, wristCm)}>Cambiar el diseño</button>
           </div>
         </div>
         {designs.length > 1 && (
@@ -348,318 +334,6 @@ function Catalogo({
         )}
       </div>
     </div>
-  );
-}
-
-const Bead = memo(function Bead({ cell, color, label }: { cell: number; color: string; label: string }) {
-  return <button type="button" data-cell={cell} style={{ background: color }} aria-label={label} />;
-});
-
-function Disenador({
-  draft,
-  onChange,
-  designs,
-  stalls,
-  isSeller,
-  onAsk,
-}: {
-  draft: Draft;
-  onChange: (d: Draft) => void;
-  designs: Design[];
-  stalls: Stall[];
-  isSeller: boolean;
-  onAsk: (a: Asking) => void;
-}) {
-  const { pattern: p, wristCm } = draft;
-  const from = designs.find((d) => d.id === draft.designId);
-  const recolored = !!from && isRecolor(from.pattern, p);
-  // Un diseño de catálogo con otros colores sigue siendo de quien lo vende.
-  const stall = stallOf(stalls, recolored ? from.sellerId : draft.sellerId);
-  const { hex, beads, rule } = stall;
-  const [color, setColor] = useState(beads.find((b) => b.code === "turquesa")?.code ?? beads[0]?.code ?? "");
-  const [mirror, setMirror] = useState(p.repeats);
-  const [undo, setUndo] = useState<Pattern[]>([]);
-  const [redo, setRedo] = useState<Pattern[]>([]);
-  const painting = useRef(false);
-  const lastTouch = useRef(false);
-  // El arrastre dispara eventos más rápido que los renders: se pinta sobre
-  // la última versión, no sobre la del render.
-  const current = useRef(p);
-  current.current = p;
-
-  const names = useMemo(() => new Map(beads.map((b) => [b.code, b.name])), [beads]);
-  const price = recolored ? from.price : customPrice(p, wristCm, rule);
-  const priceText = recolored ? designPriceLabel(price, p) : priceLabel(price);
-  const colorCount = Object.keys(countBeads(p, wristCm)).length;
-
-  const set = (pattern: Pattern, designId = draft.designId) => {
-    current.current = pattern;
-    onChange({ ...draft, pattern, designId });
-  };
-  const snapshot = () => {
-    const before = current.current;
-    setUndo((u) => [...u.slice(-59), before]);
-    setRedo([]);
-  };
-  const replace = (pattern: Pattern, designId: string | null = null) => {
-    snapshot();
-    setMirror(pattern.repeats);
-    set(pattern, designId);
-  };
-
-  function paint(cell: number) {
-    const now = current.current;
-    const r = Math.floor(cell / now.length);
-    const c = cell % now.length;
-    // El espejo de una figura es a lo ancho; el de un motivo, a lo largo.
-    const twin = now.repeats ? r * now.length + (now.length - 1 - c) : (now.rows - 1 - r) * now.length + c;
-    const targets = mirror ? [cell, twin] : [cell];
-    if (targets.every((t) => now.palette[now.cells[t]] === color)) return;
-    const palette = now.palette.includes(color) ? now.palette : [...now.palette, color];
-    const cells = [...now.cells];
-    for (const t of targets) cells[t] = palette.indexOf(color);
-    set({ ...now, palette, cells });
-  }
-
-  function step(stack: Pattern[], setStack: typeof setUndo, setOther: typeof setUndo) {
-    const target = stack[stack.length - 1];
-    if (!target) return;
-    const before = current.current;
-    setStack((x) => x.slice(0, -1));
-    setOther((x) => [...x, before]);
-    set(target);
-  }
-
-  function resize(rows: number) {
-    const off = Math.floor((p.rows - rows) / 2);
-    replace({
-      ...p,
-      rows,
-      cells: Array.from({ length: rows * p.length }, (_, i) => {
-        const r = Math.min(p.rows - 1, Math.max(0, Math.floor(i / p.length) + off));
-        return p.cells[r * p.length + (i % p.length)];
-      }),
-    });
-  }
-
-  useEffect(() => {
-    const up = () => {
-      painting.current = false;
-    };
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    return () => {
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-  }, []);
-
-  const cellAt = (el: Element | null) => {
-    const v = (el as HTMLElement | null)?.dataset?.cell;
-    return v == null ? null : Number(v);
-  };
-  // Las figuras se muestran de pie, como en el telar: se recorren por filas
-  // del tejido; los motivos, acostados.
-  const order = useMemo(
-    () =>
-      p.repeats
-        ? Array.from({ length: p.rows * p.length }, (_, i) => i)
-        : Array.from({ length: p.rows * p.length }, (_, i) => (i % p.rows) * p.length + Math.floor(i / p.rows)),
-    [p.repeats, p.rows, p.length],
-  );
-
-  return (
-    <div className={`${s.in} ${s.section}`}>
-      <h2>Diseña tu manilla</h2>
-      <div className={s.designer}>
-        <div>
-          <BraceletCanvas
-            pattern={p}
-            hex={hex}
-            wristCm={wristCm}
-            spin
-            label="Vista previa de tu manilla"
-            className={`${s.stage} ${p.repeats ? "" : s.figure}`}
-          />
-          <div
-            className={`${s.loom} ${p.repeats ? "" : s.loomFigure}`}
-            role="group"
-            aria-label="Telar"
-            style={{ gridTemplateColumns: `repeat(${p.repeats ? p.length : p.rows}, minmax(0, 1fr))` }}
-            onPointerDown={(e) => {
-              lastTouch.current = e.pointerType === "touch";
-              const cell = cellAt(e.target as Element);
-              // En las figuras el dedo desplaza la página; se pinta al tocar.
-              if (cell == null || (!p.repeats && lastTouch.current)) return;
-              e.preventDefault();
-              painting.current = true;
-              snapshot();
-              paint(cell);
-            }}
-            onPointerMove={(e) => {
-              if (!painting.current) return;
-              const cell = cellAt(document.elementFromPoint(e.clientX, e.clientY));
-              if (cell != null) paint(cell);
-            }}
-            onClick={(e) => {
-              const cell = cellAt(e.target as Element);
-              if (cell == null || (e.detail !== 0 && (p.repeats || !lastTouch.current))) return;
-              snapshot();
-              paint(cell);
-            }}
-          >
-            {order.map((cell) => {
-              const code = p.palette[p.cells[cell]];
-              const r = Math.floor(cell / p.length) + 1;
-              const c = (cell % p.length) + 1;
-              return (
-                <Bead
-                  key={cell}
-                  cell={cell}
-                  color={hex[code]}
-                  label={`Fila ${p.repeats ? r : c}, cuenta ${p.repeats ? c : r}, ${names.get(code) ?? code}`}
-                />
-              );
-            })}
-          </div>
-          <div className={s.bar}>
-            <button type="button" disabled={!undo.length} onClick={() => step(undo, setUndo, setRedo)}>Deshacer</button>
-            <button type="button" disabled={!redo.length} onClick={() => step(redo, setRedo, setUndo)}>Rehacer</button>
-            <button type="button" aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Espejo</button>
-            <button
-              type="button"
-              onClick={() => {
-                snapshot();
-                set({ ...p, palette: [color], cells: p.cells.map(() => 0) });
-              }}
-            >
-              Pintar todo
-            </button>
-          </div>
-          <p className={s.note}>
-            {p.repeats
-              ? "Pinta el motivo en el telar: se repite alrededor de la muñeca."
-              : p.earring
-                ? "Los dos aretes son iguales. En el celular, toca cada cuenta para pintarla."
-                : "Esta figura ocupa toda la manilla y no se repite. En el celular, toca cada cuenta para pintarla."}
-          </p>
-        </div>
-        <div>
-          <h3>Color de la cuenta: <span className={s.accent}>{names.get(color)}</span></h3>
-          <div className={s.palette}>
-            {beads.map((b) => (
-              <button
-                key={b.code}
-                type="button"
-                style={{ background: b.hex }}
-                aria-label={b.name}
-                title={b.name}
-                aria-pressed={b.code === color}
-                onClick={() => setColor(b.code)}
-              />
-            ))}
-          </div>
-          <h3>Empezar desde un tejido</h3>
-          <div className={`${s.bar} ${s.presets}`}>
-            {MOTIF_NAMES.map((n) => (
-              <button key={n} type="button" onClick={() => replace(makeMotif(n, p.repeats ? p.rows : 9))}>{n}</button>
-            ))}
-            <button type="button" onClick={() => replace(blankFigure(color))}>Figura en blanco</button>
-          </div>
-          <div className={s.two}>
-            <label>
-              Ancho
-              <select value={p.rows} disabled={!p.repeats} onChange={(e) => resize(Number(e.target.value))}>
-                {(ROW_OPTIONS.includes(p.rows) ? ROW_OPTIONS : [...ROW_OPTIONS, p.rows]).map((n) => (
-                  <option key={n} value={n}>{ROW_NAME[n] ?? "Figura"}, {n} cuentas</option>
-                ))}
-              </select>
-            </label>
-            {!p.earring && (
-              <label>
-                Muñeca
-                <WristSelect value={wristCm} onChange={(cm) => onChange({ ...draft, wristCm: cm })} />
-              </label>
-            )}
-          </div>
-          {stalls.length > 1 && (
-            <label>
-              Quién la teje
-              <select
-                value={stall.id}
-                disabled={recolored}
-                onChange={(e) => {
-                  const next = stallOf(stalls, e.target.value);
-                  if (!next.codes.has(color)) setColor(next.beads[0]?.code ?? "");
-                  onChange({ ...draft, sellerId: next.id });
-                }}
-              >
-                {stalls.map((x) => {
-                  const missing = p.palette.some((code) => !x.codes.has(code));
-                  return (
-                    <option key={x.id} value={x.id} disabled={missing}>
-                      {x.name}{missing && " (no tiene estos colores)"}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
-          <p>
-            {totalBeads(p, wristCm).toLocaleString("es-CO")} cuentas de {colorCount} {colorCount === 1 ? "color" : "colores"}
-          </p>
-          <div className={price == null ? s.priceTbd : s.priceBig}>{priceText}</div>
-          <button
-            type="button"
-            className={s.go}
-            onClick={() =>
-              onAsk({
-                name: recolored ? recolorName(from.name, from.pattern, p) : "Diseño propio",
-                sellerId: stall.id,
-                seller: stalls.length > 1 ? stall.name : null,
-                price,
-                priceText,
-                designId: recolored ? from.id : null,
-                pattern: p,
-                wristCm,
-                earring: !!p.earring,
-              })
-            }
-          >
-            {p.earring ? "Encargar estos aretes" : "Encargar esta manilla"}
-          </button>
-          {isSeller && <GuardarDiseno pattern={p} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function GuardarDiseno({ pattern }: { pattern: Pattern }) {
-  const [name, setName] = useState("");
-  const [state, setState] = useState<{ busy?: boolean; text?: string }>({});
-  return (
-    <form
-      className={s.save}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setState({ busy: true });
-        try {
-          const r = await saveDesign({ name, pattern });
-          setState({ text: r.ok ? "Guardada en tu taller, sin publicar." : r.error });
-          if (r.ok) setName("");
-        } catch {
-          setState({ text: "No se pudo guardar. Inténtalo de nuevo." });
-        }
-      }}
-    >
-      <label>
-        Guardar como manilla de tu catálogo
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" maxLength={60} required />
-      </label>
-      <button disabled={state.busy}>Guardar en el taller</button>
-      {state.text && <p className={s.note} role="status">{state.text}</p>}
-    </form>
   );
 }
 

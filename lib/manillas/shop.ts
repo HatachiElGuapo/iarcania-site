@@ -30,6 +30,14 @@ export function getBeads(userId: string) {
     .orderBy(asc(braceletBeads.sortOrder), asc(braceletBeads.name));
 }
 
+export function getHiddenDesigns(userId: string) {
+  return db
+    .select()
+    .from(braceletDesigns)
+    .where(and(eq(braceletDesigns.userId, userId), eq(braceletDesigns.isPublished, false)))
+    .orderBy(asc(braceletDesigns.sortOrder), asc(braceletDesigns.createdAt));
+}
+
 export function getPublishedDesigns(userId: string) {
   return db
     .select()

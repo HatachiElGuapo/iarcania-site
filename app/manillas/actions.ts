@@ -182,11 +182,13 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
   };
 }
 
+export type SaveResult = { ok: true; id: string } | { ok: false; error: string };
+
 /** Solo quien vende en la tienda: guarda en su catálogo lo que hay en el diseñador como manilla nueva, sin publicar. */
 export async function saveDesign(input: {
   name: string;
   pattern: Pattern;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<SaveResult> {
   const userId = workshopUserId(await auth());
   const shop = userId ? await getSellerShop(userId) : null;
   if (!shop) return { ok: false, error: "No autorizado." };
@@ -195,7 +197,30 @@ export async function saveDesign(input: {
   const beads = await getBeads(shop.userId);
   const pattern = parsePattern(input?.pattern, new Set(beads.map((b) => b.code)));
   if (!pattern) return { ok: false, error: "No se pudo guardar: revisa que todos los colores estén en tu inventario." };
-  await db.insert(braceletDesigns).values({ userId: shop.userId, name, pattern });
+  const [row] = await db
+    .insert(braceletDesigns)
+    .values({ userId: shop.userId, name, pattern })
+    .returning({ id: braceletDesigns.id });
   revalidatePath("/dashboard/manillas");
-  return { ok: true };
+  return { ok: true, id: row.id };
+}
+
+/** Guarda en una manilla propia el tejido corregido. Los pedidos ya hechos conservan el suyo. */
+export async function updateDesignPattern(input: { id: string; pattern: Pattern }): Promise<SaveResult> {
+  const userId = workshopUserId(await auth());
+  const shop = userId ? await getSellerShop(userId) : null;
+  if (!shop) return { ok: false, error: "No autorizado." };
+  const id = String(input?.id ?? "");
+  if (!UUID.test(id)) return { ok: false, error: "No encontré ese diseño." };
+  const beads = await getBeads(shop.userId);
+  const pattern = parsePattern(input?.pattern, new Set(beads.map((b) => b.code)));
+  if (!pattern) return { ok: false, error: "No se pudo guardar: revisa que todos los colores estén en tu inventario." };
+  const [row] = await db
+    .update(braceletDesigns)
+    .set({ pattern })
+    .where(and(eq(braceletDesigns.id, id), eq(braceletDesigns.userId, shop.userId)))
+    .returning({ id: braceletDesigns.id });
+  if (!row) return { ok: false, error: "No encontré ese diseño." };
+  revalidatePath("/dashboard/manillas");
+  return { ok: true, id };
 }

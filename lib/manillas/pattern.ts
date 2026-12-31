@@ -18,8 +18,8 @@ export const ROW_OPTIONS = [5, 7, 9, 11];
 export const WRIST_SIZES = [14, 15, 16, 17, 18, 19, 20];
 export const MAX_QUANTITY = 50;
 const BEAD_MM = 2.7;
-const MAX_ROWS = 24;
-const MAX_LENGTH = 90;
+export const MAX_ROWS = 24;
+export const MAX_LENGTH = 90;
 const MAX_COLORS = 40;
 
 /** Cuentas alrededor de la muñeca. Una figura completa no cambia con la talla. */
@@ -52,6 +52,75 @@ export function drawingSpan(p: Pattern): { from: number; to: number } {
   while (from < to && plain(from)) from++;
   while (to > from && plain(to)) to--;
   return { from, to };
+}
+
+/** Corre el dibujo; lo que sale por un borde entra por el otro, así que no se pierde nada. */
+export function shiftPattern(p: Pattern, byRow: number, byCol: number): Pattern {
+  const wrap = (v: number, n: number) => ((v % n) + n) % n;
+  return {
+    ...p,
+    cells: p.cells.map((_, i) => {
+      const r = wrap(Math.floor(i / p.length) - byRow, p.rows);
+      return p.cells[r * p.length + wrap((i % p.length) - byCol, p.length)];
+    }),
+  };
+}
+
+/** Voltea el dibujo como en un espejo, de izquierda a derecha según se ve en el telar. */
+export function flipPattern(p: Pattern): Pattern {
+  return {
+    ...p,
+    cells: p.cells.map((_, i) => {
+      const r = Math.floor(i / p.length);
+      const c = i % p.length;
+      return p.repeats ? p.cells[r * p.length + (p.length - 1 - c)] : p.cells[(p.rows - 1 - r) * p.length + c];
+    }),
+  };
+}
+
+/** Cambia el tamaño de una figura: agrega o quita por las orillas y rellena con el color de la esquina. */
+export function resizeFigure(p: Pattern, rows: number, length: number): Pattern {
+  const top = Math.trunc((p.rows - rows) / 2);
+  const left = Math.trunc((p.length - length) / 2);
+  return {
+    ...p,
+    rows,
+    length,
+    cells: Array.from({ length: rows * length }, (_, i) => {
+      const r = Math.floor(i / length) + top;
+      const c = (i % length) + left;
+      return r >= 0 && r < p.rows && c >= 0 && c < p.length ? p.cells[r * p.length + c] : p.cells[0];
+    }),
+  };
+}
+
+/** Pinta la zona de un mismo color que toca `cell`, como el balde de un programa de dibujo. */
+export function fillArea(p: Pattern, cell: number, code: string): Pattern {
+  const target = p.palette[p.cells[cell]];
+  if (target === code) return p;
+  const palette = p.palette.includes(code) ? p.palette : [...p.palette, code];
+  const cells = [...p.cells];
+  const paint = palette.indexOf(code);
+  const queue = [cell];
+  while (queue.length) {
+    const at = queue.pop()!;
+    if (palette[cells[at]] !== target) continue;
+    cells[at] = paint;
+    const r = Math.floor(at / p.length);
+    const c = at % p.length;
+    if (r > 0) queue.push(at - p.length);
+    if (r < p.rows - 1) queue.push(at + p.length);
+    if (c > 0) queue.push(at - 1);
+    else if (p.repeats) queue.push(at + p.length - 1);
+    if (c < p.length - 1) queue.push(at + 1);
+    else if (p.repeats) queue.push(at - p.length + 1);
+  }
+  return { ...p, palette, cells };
+}
+
+/** Cambia un color por otro en todo el tejido. */
+export function swapColor(p: Pattern, from: string, to: string): Pattern {
+  return compact({ ...p, palette: p.palette.map((code) => (code === from ? to : code)) });
 }
 
 export type PriceRule = { basePrice: number | null; beadPrice: number | null };

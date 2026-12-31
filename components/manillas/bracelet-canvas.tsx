@@ -9,11 +9,14 @@ const SWAY = 0.75; // cuánto se aparta del frente una figura que se mece, en ra
 
 // Manilla dibujada en canvas. `spin` la deja moverse sola y arrastrarla: empieza
 // con el dibujo de frente, y si ocupa solo un lado se mece para no esconderlo.
+// En cuanto alguien la arrastra se queda donde la dejó, hasta que `moving` vuelva a encenderse.
 export function BraceletCanvas({
   pattern,
   hex,
   wristCm = 16,
   spin = false,
+  moving = true,
+  onGrab,
   label,
   className,
 }: {
@@ -21,12 +24,21 @@ export function BraceletCanvas({
   hex: HexByCode;
   wristCm?: number;
   spin?: boolean;
+  moving?: boolean;
+  onGrab?: () => void;
   label?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const angle = useRef(0.35);
   const shown = useRef<string>(undefined);
+  const held = useRef(false);
+  const grab = useRef(onGrab);
+  grab.current = onGrab;
+
+  useEffect(() => {
+    held.current = !moving;
+  }, [moving]);
 
   useEffect(() => {
     const cv = ref.current;
@@ -53,15 +65,21 @@ export function BraceletCanvas({
     const down = (e: PointerEvent) => {
       from = e.clientX;
       cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = "grabbing";
     };
     const move = (e: PointerEvent) => {
-      if (from == null) return;
+      if (from == null || e.clientX === from) return;
+      if (!held.current) {
+        held.current = true;
+        grab.current?.();
+      }
       angle.current += (e.clientX - from) / 170;
       from = e.clientX;
       draw();
     };
     const up = () => {
       from = null;
+      cv.style.cursor = "";
     };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
@@ -78,7 +96,7 @@ export function BraceletCanvas({
       let last = 0;
       const tick = (t: number) => {
         if (t - last > 40) {
-          if (visible && from == null) {
+          if (visible && from == null && !held.current) {
             if (sways && Math.abs(angle.current - front) > SWAY) way = angle.current > front ? -1 : 1;
             angle.current += way * Math.min(t - last, 80) * 0.00014;
             draw();
