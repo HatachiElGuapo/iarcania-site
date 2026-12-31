@@ -837,6 +837,9 @@ hay cobro en línea; el dinero no pasa por la app.
   abre con `scripts/abrir-tunel-manillas.sh`; no ponerle Access.
 - Los clientes no tienen cuenta (decisión): cada pedido tiene su enlace privado,
   `/manillas/pedido/<id>`, que va en el mensaje de WhatsApp. No muestra teléfono ni notas.
+- Cada encargo le avisa por WhatsApp a quien vende (`lib/manillas/notify.ts`): crea una fila en
+  `reminders` y el flujo de n8n «Recordatorios en tiempo real» la envía al `whatsapp_phone` de la
+  cuenta, no al de Ajustes. Sin ese teléfono no se crea la fila.
 - La app no envía correos. Si un vendedor olvida su contraseña, quien administra
   crea un enlace de un solo uso (24 h) en Vendedores → «Nueva contraseña»; solo
   sirve para cuentas `vendedor`.

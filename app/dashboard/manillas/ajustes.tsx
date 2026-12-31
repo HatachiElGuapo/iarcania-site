@@ -3,7 +3,7 @@ import type { braceletShop } from "@/lib/db/schema/manillas";
 import { ActionForm } from "./action-form";
 import { updateShop } from "./actions";
 
-export function Ajustes({ shop, isMain }: { shop: typeof braceletShop.$inferSelect; isMain: boolean }) {
+export function Ajustes({ shop, isMain, noticePhone }: { shop: typeof braceletShop.$inferSelect; isMain: boolean; noticePhone: string | null }) {
   return (
     <Card title={isMain ? "Ajustes de la tienda" : "Tus ajustes"}>
       <ActionForm action={updateShop} submitLabel="Guardar ajustes" variant="primary" className="grid gap-3">
@@ -18,6 +18,11 @@ export function Ajustes({ shop, isMain }: { shop: typeof braceletShop.$inferSele
         <Labeled label="WhatsApp para pedidos">
           <Input name="whatsapp" type="tel" defaultValue={shop.whatsapp ?? ""} placeholder="300 000 0000" className="w-full" />
         </Labeled>
+        <p className="text-meta text-ink-muted">
+          {noticePhone
+            ? `Cuando alguien te encargue algo, te llega un aviso al WhatsApp terminado en ${noticePhone.slice(-4)}.`
+            : "Tu cuenta no tiene un WhatsApp para avisos: revisa los encargos en Pedidos."}
+        </p>
         <Labeled label="Cómo te pagan">
           <Textarea name="paymentInfo" defaultValue={shop.paymentInfo ?? ""} maxLength={200} rows={2} placeholder="Nequi, Daviplata o cuenta, y a nombre de quién" className="w-full" />
         </Labeled>
