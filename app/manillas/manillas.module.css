@@ -75,23 +75,51 @@
 
 .section { padding-block: clamp(22px, 3vw, 40px) 50px; }
 .designer { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 30px 50px; margin-top: 20px; align-items: start; }
-.root .stage { aspect-ratio: 2 / 1; touch-action: pan-y; cursor: grab; background: radial-gradient(60% 90% at 50% 45%, #4a4e53, #2e3134 75%, #2b2e31); }
+.root .stage { aspect-ratio: 2 / 1; cursor: grab; background: radial-gradient(60% 90% at 50% 45%, #4a4e53, #2e3134 75%, #2b2e31); }
 .root .stage.figure { aspect-ratio: 3 / 2; }
-.loom { display: grid; gap: 2px; margin: 16px 0; padding: 8px; background: #17181a; touch-action: none; user-select: none; }
+.loom { display: grid; gap: 2px; margin: 0 0 12px; padding: 8px; background: #17181a; user-select: none; }
 .root .loom button { min-height: 0; padding: 0; border: 0; border-radius: 30%; aspect-ratio: 1 / 1.05; box-shadow: inset 0 -3px 3px #0004, inset 1px 2px 2px #fff6; cursor: crosshair; }
 .root .loom button:focus-visible { outline-offset: 0; }
-.loomFigure { width: min(100%, 440px); margin-inline: auto; gap: 1px; touch-action: pan-y; }
-.root .loomFigure button { aspect-ratio: 1 / 1.2; touch-action: pan-y; }
-.palette { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 14px 0 30px; }
+.loomFigure { width: min(100%, 440px); margin-inline: auto; gap: 1px; }
+.root .loomFigure button { aspect-ratio: 1 / 1.2; }
+.root .loom button { touch-action: inherit; }
+.loomBox { overflow-x: auto; }
+.loomZoom { overflow: auto; max-height: 80vh; margin-bottom: 12px; }
+.views { margin: 10px 0 18px; }
+.paints { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 10px 0 12px; }
+.palette { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 9px; margin: 12px 4px 14px; max-width: 560px; }
 .root .palette button { min-height: 0; padding: 0; border: 0; aspect-ratio: 1; border-radius: 30%; box-shadow: inset 0 -5px 6px #0004, inset 3px 4px 5px #fff6, 0 0 0 1px #fff3; }
 .root .palette [aria-pressed="true"] { outline: 2px solid var(--ac); outline-offset: 4px; }
-.presets { margin: 10px 0 24px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.designer .two { margin-bottom: 18px; }
 .priceBig { font-size: 42px; margin: 2px 0 14px; }
-.designer .priceTbd { margin: 8px 0 16px; }
+.designer .priceTbd { margin-bottom: 16px; }
+.root .designer .block { margin-top: 30px; }
+.block + .bar, .block + .stepper, .block + label { margin-top: 12px; }
+.designer .bar + .bar { margin-top: 8px; }
+.wrist { margin-top: 12px; }
+.stepper { display: grid; grid-template-columns: 1fr 52px 44px 52px; gap: 8px; align-items: center; }
+.stepper + .stepper { margin-top: 8px; }
+.stepper output { text-align: center; font-variant-numeric: tabular-nums; }
+.counts { list-style: none; margin: 12px 0 0; padding: 0; }
+.counts li { display: flex; gap: 8px; border-bottom: 1px solid var(--ln); }
+.root .counts button { border: 0; padding: 6px 4px; }
+.root .counts button:hover { color: var(--ac); }
+.counts button:first-child { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; }
+.counts button:last-child { color: var(--ac); }
+.counts span { flex: 1; }
+.counts b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.counts i { width: 24px; height: 24px; border-radius: 30%; box-shadow: inset 0 -3px 4px #0004, 0 0 0 1px #fff3; }
+.saved { margin-top: 18px; border-block: 1px solid var(--ln); padding-block: 16px; }
+.root .saved input { width: min(280px, 100%); }
+.strip { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 14px 3px 8px; }
+.root .strip button { flex: 0 0 104px; border: 0; padding: 0; font-size: 15px; line-height: 1.25; text-align: center; color: var(--mu); }
+.strip canvas { aspect-ratio: 1; margin-bottom: 8px; border-radius: 3px; background: radial-gradient(circle at 50% 45%, #43474c, #2e3134 75%); }
+.strip button:hover canvas { box-shadow: 0 0 0 1px var(--ac); }
+.root .strip [aria-pressed="true"] { color: var(--ac); }
+.strip [aria-pressed="true"] canvas { box-shadow: 0 0 0 2px var(--ac); }
 .save { display: grid; gap: 10px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--ln); justify-items: start; }
 .save label { width: 100%; }
+.save form { display: grid; gap: 10px; justify-items: start; width: 100%; }
 
 .dialog { margin: auto; border: 1px solid #f0ebe13d; border-radius: 4px; padding: 26px; width: min(480px, calc(100vw - 24px)); background: #2b2e31; color: var(--tx); }
 .dialog::backdrop { background: #0e0f10cc; }
@@ -134,7 +162,11 @@
   .root .big.figure, .root .stage.figure { aspect-ratio: 1; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .loom { gap: 1px; padding: 4px; }
+  .palette { gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .grid canvas { transition: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .root .touchOnly { display: none; }
 }

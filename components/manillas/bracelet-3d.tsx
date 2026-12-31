@@ -15,6 +15,7 @@ export function Bracelet3D({
   hex,
   wristCm,
   mark = null,
+  piece,
   className,
   barClassName,
 }: {
@@ -22,6 +23,8 @@ export function Bracelet3D({
   hex: HexByCode;
   wristCm: number;
   mark?: number | null;
+  /** Con `piece`, la vista solo vuelve al frente al cambiar de pieza, no al pintarla. */
+  piece?: string;
   className?: string;
   barClassName?: string;
 }) {
@@ -33,9 +36,13 @@ export function Bracelet3D({
   const front = pattern.earring ? 0 : mark || focus;
   const flat = pattern.earring ? 0.08 : DEFAULT_TILT; // los aretes cuelgan: se ven de frente
 
+  const home = useRef(0);
+  home.current = (-front * 2 * Math.PI) / around;
+  const reset = piece ?? `${front}/${around}`;
+
   useEffect(() => {
-    setView((v) => ({ ...v, angle: (-front * 2 * Math.PI) / around, tilt: flat }));
-  }, [front, around, flat]);
+    setView((v) => ({ ...v, angle: home.current, tilt: flat }));
+  }, [reset, flat]);
 
   useEffect(() => {
     const cv = ref.current;

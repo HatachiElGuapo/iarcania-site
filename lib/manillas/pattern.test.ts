@@ -12,6 +12,11 @@ import {
   parsePattern,
   totalBeads,
   whatsappNumber,
+  fillArea,
+  flipPattern,
+  resizeFigure,
+  shiftPattern,
+  swapColor,
 } from "./pattern";
 import { BAN_PATTERN } from "./ban";
 import { MOTIF_NAMES, SAMPLE_DESIGNS, STARTER_BEADS, blankFigure, colorways, makeMotif } from "./motifs";
@@ -106,4 +111,31 @@ test("drawingSpan salta el fondo de las puntas", () => {
   const p = { rows: 2, length: 5, repeats: false, palette: ["B", "N"], cells: [0, 0, 1, 0, 0, 0, 0, 0, 1, 0] };
   assert.deepEqual(drawingSpan(p), { from: 2, to: 3 });
   assert.deepEqual(drawingSpan({ ...p, cells: p.cells.map(() => 0) }), { from: 4, to: 4 });
+});
+
+test("mover, voltear y cambiar de tamaño no pierden el dibujo", () => {
+  const p = BAN_PATTERN;
+  assert.deepEqual(shiftPattern(shiftPattern(p, 3, -7), -3, 7), p);
+  assert.deepEqual(shiftPattern(p, p.rows, p.length), p);
+  assert.deepEqual(flipPattern(flipPattern(p)), p);
+  assert.deepEqual(resizeFigure(resizeFigure(p, p.rows + 1, p.length + 3), p.rows, p.length), p);
+  const small = resizeFigure(p, 5, 12);
+  assert.equal(small.cells.length, 60);
+  assert.ok(parsePattern(small, new Set(p.palette)));
+});
+
+test("llenar pinta solo la zona que se toca", () => {
+  // N parte el tejido en dos.
+  const p = { rows: 2, length: 5, repeats: false, palette: ["B", "N"], cells: [0, 0, 1, 0, 0, 0, 0, 1, 0, 0] };
+  const f = fillArea(p, 0, "R");
+  assert.deepEqual(f.cells.map((c) => f.palette[c]).join(""), "RRNBBRRNBB");
+  // Un motivo se repite: sus dos puntas se tocan.
+  const m = fillArea({ ...p, repeats: true }, 0, "R");
+  assert.deepEqual(m.cells.map((c) => m.palette[c]).join(""), "RRNRRRRNRR");
+  assert.equal(fillArea(p, 0, "B"), p);
+});
+
+test("swapColor junta los dos colores en uno", () => {
+  const p = { rows: 1, length: 3, repeats: false, palette: ["B", "N", "R"], cells: [0, 1, 2] };
+  assert.deepEqual(swapColor(p, "N", "R"), { ...p, palette: ["B", "R"], cells: [0, 1, 1] });
 });
