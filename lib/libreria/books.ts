@@ -24,13 +24,19 @@ export const bookState = (b: Book, sold: readonly string[]): BookState =>
 
 export const cop = (n: number) => "$" + n.toLocaleString("es-CO");
 
-export function orderMessage(books: Book[]): string {
+/** Lo que se guarda de cada libro en un pedido: el precio del día en que se pidió. */
+export type OrderedBook = Pick<Book, "id" | "title" | "author" | "price">;
+
+export function totalText(books: Pick<Book, "price">[]): string {
   const known = books.reduce((sum, b) => sum + (b.price ?? 0), 0);
   const pending = books.some((b) => b.price == null);
-  const total = !pending ? cop(known) : known ? `${cop(known)} más lo que está por confirmar` : "por confirmar";
+  return !pending ? cop(known) : known ? `${cop(known)} más lo que está por confirmar` : "por confirmar";
+}
+
+export function orderMessage(books: OrderedBook[]): string {
   return [
-    "Hola, quiero pedir:",
+    "Quiero pedir:",
     ...books.map((b) => `- ${b.title}, ${b.author}: ${b.price == null ? "precio por confirmar" : cop(b.price)}`),
-    `Total: ${total}`,
+    `Total: ${totalText(books)}`,
   ].join("\n");
 }

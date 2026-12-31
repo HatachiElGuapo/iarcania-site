@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { ActionResult } from "@/app/dashboard/manillas/actions";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
-import { bookstore } from "@/lib/db/schema/libreria";
+import { bookOrders, bookstore } from "@/lib/db/schema/libreria";
 import { BOOKS } from "@/lib/libreria/books";
 import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
@@ -59,4 +59,14 @@ export async function setBookSold(fd: FormData): Promise<ActionResult> {
   await db.update(bookstore).set({ sold: isSold ? [...others, id] : others }).where(eq(bookstore.userId, userId));
   refresh();
   return { ok: true, message: isSold ? `«${book.title}» quedó como vendido.` : `«${book.title}» vuelve a estar a la venta.` };
+}
+
+export async function setBookOrderDone(fd: FormData): Promise<ActionResult> {
+  const { userId } = await own();
+  const id = text(fd, "id", 36);
+  if (!/^[0-9a-f-]{36}$/.test(id)) return fail("No encontré ese pedido.");
+  const isDone = fd.get("done") === "1";
+  await db.update(bookOrders).set({ isDone }).where(and(eq(bookOrders.id, id), eq(bookOrders.userId, userId)));
+  refresh();
+  return { ok: true, message: isDone ? "Pedido terminado." : "El pedido vuelve a estar pendiente." };
 }

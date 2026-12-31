@@ -24,6 +24,7 @@ import {
   whatsappNumber,
   type Pattern,
 } from "@/lib/manillas/pattern";
+import { throttle } from "@/lib/throttle";
 
 // /manillas es pública: estas acciones las puede llamar cualquiera. Todo se
 // valida acá y el precio SIEMPRE se calcula en el servidor.
@@ -47,24 +48,10 @@ export type OrderResult =
 const fail = (error: string): OrderResult => ({ ok: false, error });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Freno contra envíos en ráfaga. En memoria a propósito: es un solo proceso
-// (standalone) y perder la cuenta en un reinicio no importa. El tope por hora
-// de abajo sí sale de la base.
-const WINDOW_MS = 10 * 60_000;
-const PER_IP = 6;
+// El tope por hora sale de la base.
+const tooMany = throttle(6, 10 * 60_000);
 const PER_HOUR = 60;
 const NOTICES_PER_HOUR = 10; // si alguien manda pedidos en ráfaga, que no te llene el WhatsApp
-const recent = new Map<string, number[]>();
-
-function tooMany(ip: string): boolean {
-  const now = Date.now();
-  if (recent.size > 5000) recent.clear();
-  const hits = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (hits.length >= PER_IP) return true;
-  recent.set(ip, [...hits, now]);
-  return false;
-}
-
 export async function createOrder(input: OrderInput): Promise<OrderResult> {
   if (typeof input !== "object" || input === null) return fail("Pedido no válido.");
   if (input.website) return fail("Pedido no válido.");

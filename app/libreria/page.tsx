@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const shop = await getBookstore();
   return {
     title: "Librería",
-    description: "Libros usados con foto real, estado y precio. Arma tu pedido y envíalo por WhatsApp.",
+    description: "Libros usados con foto real, estado y precio. Haz tu pedido en la página.",
     robots: shop?.isOpen ? undefined : { index: false },
     manifest: null,
     appleWebApp: null,
@@ -29,7 +29,7 @@ export default async function LibreriaPage() {
       {/* eslint-disable-next-line @next/next/no-page-custom-font -- solo esta página usa estas letras */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Instrument+Serif&display=swap" />
       {visible ? (
-        <Tienda books={BOOKS} sold={shop.sold} whatsapp={shop.whatsapp} about={shop.about} isPreview={!shop.isOpen} />
+        <Tienda books={BOOKS} sold={shop.sold} about={shop.about} isPreview={!shop.isOpen} />
       ) : (
         <main className={s.closed}>
           <h1>Muy pronto</h1>

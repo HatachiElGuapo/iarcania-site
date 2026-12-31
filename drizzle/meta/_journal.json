@@ -449,6 +449,13 @@
       "when": 1798736127523,
       "tag": "0063_manillas_entrega",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798739865634,
+      "tag": "0064_libreria_pedidos",
+      "breakpoints": true
     }
   ]
 }

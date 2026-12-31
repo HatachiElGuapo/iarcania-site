@@ -1,11 +1,15 @@
+import { asc, desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/app/dashboard/manillas/action-form";
 import { Badge, Button, Card, EmptyState, Input, Labeled, PageHeader, Textarea } from "@/components/ui";
 import { auth } from "@/lib/auth";
-import { BOOKS, bookState, cop } from "@/lib/libreria/books";
+import { db } from "@/lib/db/client";
+import { bookOrders } from "@/lib/db/schema/libreria";
+import { BOOKS, bookState, cop, totalText } from "@/lib/libreria/books";
 import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
-import { saveBookstore, setBookSold, setBookstoreOpen } from "./actions";
+import { noticePhone } from "@/lib/manillas/notify";
+import { saveBookstore, setBookOrderDone, setBookSold, setBookstoreOpen } from "./actions";
 
 export default async function LibreriaPanelPage() {
   const userId = bookstoreUserId(await auth());
@@ -22,6 +26,16 @@ export default async function LibreriaPanelPage() {
   const sold = shop?.sold ?? [];
   const forSale = BOOKS.filter((b) => !b.keep);
   const left = forSale.filter((b) => bookState(b, sold) === "venta").length;
+
+  const [orders, notice] = await Promise.all([
+    db
+      .select()
+      .from(bookOrders)
+      .where(eq(bookOrders.userId, userId))
+      .orderBy(asc(bookOrders.isDone), desc(bookOrders.createdAt))
+      .limit(100),
+    noticePhone(userId),
+  ]);
 
   return (
     <div className="p-4 pb-28 md:p-8">
@@ -44,11 +58,40 @@ export default async function LibreriaPanelPage() {
         }
       />
       <div className="grid max-w-[640px] gap-4">
+        {shop && (
+          <Card title="Pedidos" count={orders.filter((o) => !o.isDone).length} flush>
+            {orders.length === 0 && <p className="p-3.5 text-body text-ink-muted">Todavía no hay pedidos.</p>}
+            {orders.map((o) => (
+              <div key={o.id} className="grid gap-2 border-b border-line p-3.5 last:border-b-0">
+                <p className="text-body text-ink [overflow-wrap:anywhere]">
+                  #{o.number} · {o.customerName}{o.isDone && " · Terminado"}
+                </p>
+                <p className="text-meta text-ink-muted [overflow-wrap:anywhere]">
+                  {o.createdAt.toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "medium", timeStyle: "short" })}
+                  <br />
+                  {o.books.map((b) => b.title).join(", ")}
+                  <br />
+                  Total: {totalText(o.books)}
+                  {o.notes && <><br />Notas: {o.notes}</>}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button href={`https://wa.me/${o.customerPhone}`} variant="secondary" size="sm">Escribirle</Button>
+                  <ActionForm action={setBookOrderDone} hidden={{ id: o.id, done: o.isDone ? "0" : "1" }} submitLabel={o.isDone ? "Volver a pendiente" : "Terminado"} />
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
         <Card title="Ajustes">
           <ActionForm action={saveBookstore} submitLabel="Guardar ajustes" variant="primary" className="grid gap-3">
             <Labeled label="WhatsApp para pedidos">
               <Input name="whatsapp" type="tel" defaultValue={shop?.whatsapp ?? ""} placeholder="300 000 0000" className="w-full" />
             </Labeled>
+            <p className="text-meta text-ink-muted">
+              {notice
+                ? `Cuando alguien pida libros, te llega un aviso al WhatsApp terminado en ${notice.slice(-4)}.`
+                : "Tu cuenta no tiene un WhatsApp para avisos: revisa los pedidos aquí."}
+            </p>
             <Labeled label="Sobre la librería">
               <Textarea name="about" defaultValue={shop?.about ?? ""} maxLength={600} rows={4} placeholder="Quién vende, desde qué ciudad y cómo entregas" className="w-full" />
             </Labeled>

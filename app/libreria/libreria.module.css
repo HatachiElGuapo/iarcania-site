@@ -81,6 +81,9 @@
 .root .bagIn > p { margin-top: 24px; }
 .wa { display: block; text-align: center; background: var(--ac); color: var(--on); padding: 13px; font-weight: 600; margin-top: 22px; }
 .root .wide { width: 100%; margin-top: 10px; }
+.order { display: grid; gap: 14px; margin-top: 24px; }
+.order label { display: grid; gap: 6px; font-size: 15px; }
+.trap { position: absolute; left: -9999px; }
 
 @media (max-width: 760px) {
   .detail { grid-template-columns: minmax(0, 1fr); }
