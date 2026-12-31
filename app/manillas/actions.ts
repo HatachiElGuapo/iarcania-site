@@ -6,6 +6,7 @@ import { and, count, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
+import { notifySeller } from "@/lib/manillas/notify";
 import { workshopUserId } from "@/lib/manillas/session";
 import { getBeads, getSellerShop, getSellers, getShop, sellerLabel } from "@/lib/manillas/shop";
 import { clientIp, publicOrigin, trackPath } from "@/lib/manillas/host";
@@ -51,6 +52,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WINDOW_MS = 10 * 60_000;
 const PER_IP = 6;
 const PER_HOUR = 60;
+const NOTICES_PER_HOUR = 10; // si alguien manda pedidos en ráfaga, que no te llene el WhatsApp
 const recent = new Map<string, number[]>();
 
 function tooMany(ip: string): boolean {
@@ -168,6 +170,20 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     `Total: ${unitPrice == null ? "por confirmar" : priceLabel(unitPrice * quantity)}`,
     `Cómo va: ${publicOrigin(h.get("host"))}${trackPath(order.id)}`,
   ].join("\n");
+
+  if (n < NOTICES_PER_HOUR) {
+    await notifySeller(
+      shop.userId,
+      [
+        `Nuevo encargo #${order.number} en ${main.brand}`,
+        `${name} quiere ${quantity} x ${designName}${pattern.earring ? "" : `, muñeca de ${wristCm} cm`}`,
+        `Total: ${unitPrice == null ? "por confirmar" : priceLabel(unitPrice * quantity)}`,
+        ...(notes ? [`Notas: ${notes}`] : []),
+        `Escríbele: https://wa.me/${phone}`,
+        `Ver el pedido: ${publicOrigin(h.get("host"))}/dashboard/manillas`,
+      ].join("\n"),
+    );
+  }
 
   revalidatePath("/dashboard/manillas");
   return {

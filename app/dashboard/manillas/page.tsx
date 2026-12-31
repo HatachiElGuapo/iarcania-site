@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders, braceletShop } from "@/lib/db/schema/manillas";
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui";
+import { noticePhone } from "@/lib/manillas/notify";
 import { workshopUserId } from "@/lib/manillas/session";
 import { publicOrigin } from "@/lib/manillas/host";
 import { getBeads, getSellerShop, getShop } from "@/lib/manillas/shop";
@@ -140,7 +141,7 @@ export default async function ManillasTallerPage({
       {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} q={q} />}
       {tab === "inventario" && <div className="max-w-[560px]"><Inventario beads={beads} /></div>}
       {tab === "vendedores" && <div className="max-w-[640px]"><Vendedores others={others} /></div>}
-      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} isMain={isMain} /></div>}
+      {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} isMain={isMain} noticePhone={await noticePhone(userId)} /></div>}
     </div>
   );
 }
