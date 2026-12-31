@@ -92,6 +92,30 @@ function flat(p: Pattern, hex: HexByCode, height: number, dpr: number) {
   return { canvas, width };
 }
 
+/** Dónde quedó dibujada una cuenta, en px de pantalla. */
+export type Spot = { cell: number; x: number; y: number; ax: number; ay: number; h: number };
+
+/** La cuenta que se ve en ese punto: la última dibujada es la que está al frente. */
+export function cellAtPoint(spots: Spot[], px: number, py: number): number | null {
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const { cell, x, y, ax, ay, h } = spots[i];
+    const u = (px - x) / ax;
+    const v = (py - y - ay * u) / h;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return cell;
+  }
+  return null;
+}
+
+/** Marco doble, blanco y negro, para que se note sobre cualquier color. */
+function outline(x: CanvasRenderingContext2D, left: number, top: number, w: number, h: number) {
+  const t = Math.max(w, h) * 0.1;
+  for (const [color, k] of [["#fff", 0.5], ["#111", 1.5]] as const) {
+    x.strokeStyle = color;
+    x.lineWidth = t;
+    x.strokeRect(left + t * k, top + t * k, w - 2 * t * k, h - 2 * t * k);
+  }
+}
+
 const HOOK = 5.4; // alto del gancho, en cuentas
 
 /**
@@ -129,7 +153,7 @@ function drawEarring(
   x: CanvasRenderingContext2D,
   p: Pattern,
   hex: HexByCode,
-  o: { cx: number; top: number; step: number; angle: number; tilt: number; mark: number | null },
+  o: { cx: number; top: number; step: number; angle: number; tilt: number; mark: number | null; picked?: ReadonlySet<number>; spots?: Spot[] },
 ) {
   const across = o.step * FIGURE_ASPECT;
   const cos = Math.cos(o.angle);
@@ -153,6 +177,9 @@ function drawEarring(
         x.lineWidth = Math.max(1, o.step * 0.12);
         x.strokeRect(left + 1, y + 1, bw - 2, bh - 2);
       }
+      const cell = r * p.length + c;
+      if (o.picked?.has(cell)) outline(x, left, y, bw, bh);
+      o.spots?.push({ cell, x: left, y, ax: bw, ay: 0, h: row });
     }
   }
 }
@@ -187,6 +214,8 @@ export function drawBracelet(
     zoom = 1,
     ringOnly = false, //    sin el tejido estirado al lado
     mark = null as number | null, // fila del tejido que se resalta
+    picked = undefined as ReadonlySet<number> | undefined, // cuentas elegidas
+    spots = undefined as Spot[] | undefined, // se llena con el lugar de cada cuenta
   } = {},
 ) {
   const w = cv.clientWidth;
@@ -222,6 +251,8 @@ export function drawBracelet(
         angle: thumb ? 0 : angle,
         tilt: thumb || !ringOnly ? 0 : tilt,
         mark,
+        picked,
+        spots,
       });
     }
     return;
@@ -318,6 +349,9 @@ export function drawBracelet(
         x.lineWidth = 9;
         x.strokeRect(4, 4, SIZE - 8, SIZE - 8);
       }
+      const cell = r * p.length + (c % p.length);
+      if (picked?.has(cell)) outline(x, 1, 1, SIZE - 2, SIZE - 2);
+      spots?.push({ cell, x: X - ux * 0.51, y: y - uy * 0.51 - bh / 2, ax: ux * 1.02, ay: uy * 1.02, h: bh });
     }
   }
 }

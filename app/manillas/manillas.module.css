@@ -80,6 +80,14 @@
 .loom { display: grid; gap: 2px; margin: 0 0 12px; padding: 8px; background: #17181a; user-select: none; }
 .root .loom button { min-height: 0; padding: 0; border: 0; border-radius: 30%; aspect-ratio: 1 / 1.05; box-shadow: inset 0 -3px 3px #0004, inset 1px 2px 2px #fff6; cursor: crosshair; }
 .root .loom button:focus-visible { outline-offset: 0; }
+.root .loom .picked { outline: 2px solid #fff; outline-offset: -1px; box-shadow: inset 0 0 0 3px #111; }
+.zoomBar { margin-bottom: 10px; }
+.root .tally { font-size: 20px; }
+.tally b { font-size: 34px; font-weight: 400; color: var(--ac); font-variant-numeric: tabular-nums; }
+.tallyColors { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; padding: 0; font-size: 15px; max-height: 76px; overflow-y: auto; }
+.tallyColors li { display: flex; align-items: center; gap: 6px; }
+.tallyColors i { width: 16px; height: 16px; border-radius: 30%; box-shadow: 0 0 0 1px #fff3; }
+.paints .bar { margin-top: 12px; }
 .loomFigure { width: min(100%, 440px); margin-inline: auto; gap: 1px; }
 .root .loomFigure button { aspect-ratio: 1 / 1.2; }
 .root .loom button { touch-action: inherit; }
@@ -163,6 +171,10 @@
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .loom { gap: 1px; padding: 4px; }
   .palette { gap: 7px; }
+  .paints .bar { gap: 6px; }
+  .root .paints .bar button { padding-inline: 12px; }
+  .root .paints .note { margin-top: 2px; }
+  .tallyColors { max-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .grid canvas { transition: none; }
