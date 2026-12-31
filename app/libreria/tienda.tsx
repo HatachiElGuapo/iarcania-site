@@ -1,13 +1,15 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- fotos ya optimizadas en public/libreria */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { bookState, cop, orderMessage, type Book } from "@/lib/libreria/books";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { bookState, cop, totalText, type Book } from "@/lib/libreria/books";
+import { BOOKS_ORDER } from "@/lib/libreria/host";
 import s from "./libreria.module.css";
 
 const BAG = "libreria_bolsa";
 const plain = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const STATE_TEXT = { guardado: "No está a la venta", vendido: "Vendido" } as const;
+type Sent = { number: number; whatsappUrl: string | null };
 type Side = "portada" | "atras" | "firma";
 
 function Photo({ book, side = "portada", mini }: { book: Book; side?: Side; mini?: boolean }) {
@@ -32,13 +34,11 @@ function Photo({ book, side = "portada", mini }: { book: Book; side?: Side; mini
 export function Tienda({
   books,
   sold,
-  whatsapp,
   about,
   isPreview,
 }: {
   books: Book[];
   sold: string[];
-  whatsapp: string | null;
   about: string | null;
   isPreview: boolean;
 }) {
@@ -46,7 +46,9 @@ export function Tienda({
   const [side, setSide] = useState<Side>("portada");
   const [query, setQuery] = useState("");
   const [bag, setBag] = useState<string[]>([]);
-  const [copied, setCopied] = useState<"" | "si" | "no">("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState<Sent | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const detail = useRef<HTMLElement>(null);
 
@@ -60,7 +62,8 @@ export function Tienda({
 
   function changeBag(ids: string[]) {
     setBag(ids);
-    setCopied("");
+    setError("");
+    setSent(null);
     try {
       localStorage.setItem(BAG, JSON.stringify(ids));
     } catch {}
@@ -71,9 +74,29 @@ export function Tienda({
   const bookNow = state(book);
   // Lo que se vendió mientras estaba en la bolsa ya no cuenta.
   const inBag = books.filter((b) => bag.includes(b.id) && state(b) === "venta");
-  const total = inBag.reduce((sum, b) => sum + (b.price ?? 0), 0);
   const pending = inBag.some((b) => b.price == null);
-  const message = orderMessage(inBag);
+
+  async function order(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(BOOKS_ORDER, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...f, ids: inBag.map((b) => b.id) }),
+      });
+      const r = (await res.json()) as ({ ok: true } & Sent) | { ok: false; error: string };
+      if (r.ok) {
+        changeBag([]);
+        setSent(r);
+      } else setError(r.error);
+    } catch {
+      setError("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
+    }
+    setBusy(false);
+  }
 
   const found = useMemo(() => {
     const q = plain(query.trim());
@@ -174,7 +197,7 @@ export function Tienda({
             <div id="comprar">
               <h2>Cómo comprar</h2>
               <p>Agrega a la bolsa los libros que quieras. Hay un solo ejemplar de cada uno.</p>
-              <p>La bolsa escribe el pedido y lo abre en WhatsApp. Ahí acordamos el pago y la entrega.</p>
+              <p>Haz el pedido con tu nombre y tu WhatsApp. Por ahí acordamos el pago y la entrega.</p>
             </div>
             {about && (
               <div id="nosotros">
@@ -201,7 +224,13 @@ export function Tienda({
             <h2>Tu bolsa</h2>
             <button type="button" onClick={() => dialog.current?.close()}>Cerrar</button>
           </div>
-          {inBag.length === 0 ? (
+          {sent ? (
+            <>
+              <p className={s.note} role="status">Pedido #{sent.number} recibido</p>
+              <p>Te escribiremos por WhatsApp para acordar el pago y la entrega.</p>
+              {sent.whatsappUrl && <a className={s.wa} target="_blank" rel="noopener" href={sent.whatsappUrl}>Escribir ahora por WhatsApp</a>}
+            </>
+          ) : inBag.length === 0 ? (
             <p>Todavía está vacía.</p>
           ) : (
             <>
@@ -212,26 +241,16 @@ export function Tienda({
                   <button type="button" aria-label={`Quitar ${b.title}`} onClick={() => changeBag(bag.filter((x) => x !== b.id))}>Quitar</button>
                 </div>
               ))}
-              <p className={pending ? s.note : s.price}>
-                Total: {!pending ? cop(total) : total ? `${cop(total)} más lo que está por confirmar` : "por confirmar"}
-              </p>
-              {whatsapp ? (
-                <a className={s.wa} target="_blank" rel="noopener" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`}>
-                  Pedir por WhatsApp
-                </a>
-              ) : (
-                <p className={s.small}>El botón de WhatsApp aparece cuando guardes tu número en Ajustes.</p>
-              )}
-              <button
-                type="button"
-                className={s.wide}
-                onClick={() => {
-                  if (!navigator.clipboard) return setCopied("no");
-                  navigator.clipboard.writeText(message).then(() => setCopied("si"), () => setCopied("no"));
-                }}
-              >
-                {copied === "si" ? "Pedido copiado" : copied === "no" ? "No se pudo copiar" : "Copiar pedido"}
-              </button>
+              <p className={pending ? s.note : s.price}>Total: {totalText(inBag)}</p>
+              <form className={s.order} onSubmit={order}>
+                <label>Tu nombre<input name="name" required maxLength={60} autoComplete="name" /></label>
+                <label>Tu WhatsApp<input name="phone" type="tel" required maxLength={30} autoComplete="tel" /></label>
+                <label>Notas (si quieres)<input name="notes" maxLength={300} /></label>
+                <label className={s.trap} aria-hidden="true">Sitio web<input name="website" tabIndex={-1} autoComplete="off" /></label>
+                {error && <p className={s.error} role="alert">{error}</p>}
+                <button className={`${s.go} ${s.wide}`} disabled={busy}>{busy ? "Enviando…" : "Hacer el pedido"}</button>
+                <p className={s.small}>Usamos tu nombre y tu número solo para este pedido.</p>
+              </form>
             </>
           )}
         </div>

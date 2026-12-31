@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { BOOKS, bookState, orderMessage } from "./books";
 import { authConfig, LIBRARIAN_ROLE, SELLER_ROLE } from "../auth.config";
-import { BOOKS_LOGIN, booksAccess, isBooksHost } from "./host";
+import { BOOKS_LOGIN, BOOKS_ORDER, booksAccess, isBooksHost } from "./host";
+import { bookNotice } from "./notice";
 import { bookstoreUserId, isLibrarian } from "./session";
 
 test("en la dirección de la librería solo existe la página", () => {
@@ -15,6 +16,9 @@ test("en la dirección de la librería solo existe la página", () => {
     assert.equal(booksAccess("GET", p), "no", p);
   for (const p of ["/", "/libreria", BOOKS_LOGIN]) assert.equal(booksAccess("POST", p), "no", p);
   for (const m of ["GET", "POST"]) assert.equal(booksAccess(m, "/dashboard/libreria"), "panel");
+  assert.equal(booksAccess("POST", BOOKS_ORDER), "ok");
+  assert.equal(booksAccess("GET", BOOKS_ORDER), "no");
+  assert.equal(booksAccess("POST", BOOKS_ORDER + "/x"), "no");
   assert.deepEqual(booksAccess("GET", "/login"), { redirect: BOOKS_LOGIN });
 });
 
@@ -57,4 +61,11 @@ test("el pedido no inventa el precio que falta", () => {
   assert.match(orderMessage(pick("inferno", "praxis")), /Total: \$80\.000$/);
   assert.match(orderMessage(pick("inferno", "berserk")), /Total: \$50\.000 más lo que está por confirmar$/);
   assert.match(orderMessage(pick("berserk")), /Total: por confirmar$/);
+});
+
+test("el aviso trae los libros, el total y a quién escribirle", () => {
+  const books = BOOKS.filter((b) => ["inferno", "berserk"].includes(b.id));
+  const t = bookNotice({ number: 3, customer: "La*ura", phone: "573005550101", books, notes: null, url: "https://x.test" });
+  for (const part of ["#3", "$50.000", "más lo que está por confirmar", "*Laura*", "wa.me/573005550101"]) assert.ok(t.includes(part), part);
+  assert.ok(!t.includes("📝"));
 });

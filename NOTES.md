@@ -867,6 +867,10 @@ hay cobro en línea; el dinero no pasa por la app.
   fotos en `public/libreria/`. Cambiar un precio es editar el JSON y desplegar. En la base
   (`bookstore`, migración `0062_libreria.sql`, aditiva y a mano) solo va el WhatsApp, el
   texto «Sobre la librería», si está abierta y cuáles se vendieron.
+- Pedidos: `POST /api/libreria/pedido` (pública, con frenos) guarda en `book_orders`
+  (migración `0064_libreria_pedidos.sql`, aditiva y a mano) y avisa por WhatsApp con el mismo
+  mecanismo de las manillas (`lib/manillas/notify.ts`). Los precios salen del JSON, no del
+  navegador. Pedir no aparta el libro: se marca vendido a mano en el panel.
 - No confundir con `/dashboard/libros` y `lib/db/schema/libros.ts`: es la lista personal de lectura.
 - Hay un ejemplar de cada libro: la bolsa no tiene cantidades. `keep` = se muestra, pero no se vende.
 - Precio mínimo decidido por quien vende: $25.000. Precio nulo = «Precio por confirmar»; nunca se inventa.

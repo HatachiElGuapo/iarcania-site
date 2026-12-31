@@ -5,6 +5,7 @@ export const BOOKS_HOST = "libros.iarcania.com";
 const PAGE = "/libreria";
 export const BOOKS_LOGIN = "/libreria/entrar";
 export const BOOKS_PANEL = "/dashboard/libreria";
+export const BOOKS_ORDER = "/api/libreria/pedido";
 
 export const isBooksHost = (host: string | null | undefined) =>
   !!host && host.toLowerCase().replace(/\.?(:\d+)?$/, "") === BOOKS_HOST;
@@ -13,6 +14,7 @@ export const isBooksHost = (host: string | null | undefined) =>
 export function booksAccess(method: string, path: string): "ok" | "no" | "panel" | { rewrite: string } | { redirect: string } {
   if (path === BOOKS_PANEL) return "panel";
   if (path.startsWith("/api/auth/")) return "ok";
+  if (path === BOOKS_ORDER) return method === "POST" ? "ok" : "no";
   // De aquí en adelante solo se lee: una Server Action no entra por la página pública.
   if (method !== "GET" && method !== "HEAD") return "no";
   if (path === "/") return { rewrite: PAGE };
