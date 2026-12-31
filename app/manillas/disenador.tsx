@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bracelet3D } from "@/components/manillas/bracelet-3d";
 import { BraceletCanvas } from "@/components/manillas/bracelet-canvas";
 import {
@@ -22,6 +22,7 @@ import {
   totalBeads,
   type Pattern,
 } from "@/lib/manillas/pattern";
+import { cellsFor, paintPicks, pathBetween, pickCounts, withPicks, type PickMode } from "@/lib/manillas/picks";
 import { MOTIF_NAMES, blankFigure, makeMotif } from "@/lib/manillas/motifs";
 import { saveDesign, updateDesignPattern } from "./actions";
 import { WristSelect, stallOf, type Asking, type Design, type Draft, type Stall } from "./comun";
@@ -33,15 +34,22 @@ const MIN_LENGTH = 4;
 const ZOOMS = [1, 1.5, 2.2, 3];
 const TOOLS = [
   ["pintar", "Pintar"],
+  ["contar", "Contar"],
   ["llenar", "Llenar zona"],
   ["tomar", "Tomar color"],
 ] as const;
+const PICK_MODES: [PickMode, string][] = [
+  ["una", "De a una"],
+  ["fila", "Fila"],
+  ["color", "Color"],
+];
+const NONE: ReadonlySet<number> = new Set();
 type Tool = (typeof TOOLS)[number][0];
 
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-const Bead = memo(function Bead({ cell, color, label }: { cell: number; color: string; label: string }) {
-  return <button type="button" data-cell={cell} style={{ background: color }} aria-label={label} />;
+const Bead = memo(function Bead({ cell, color, label, picked }: { cell: number; color: string; label: string; picked: boolean }) {
+  return <button type="button" data-cell={cell} className={picked ? s.picked : undefined} aria-pressed={picked || undefined} style={{ background: color }} aria-label={label} />;
 });
 
 const Guardados = memo(function Guardados({
@@ -118,19 +126,49 @@ export function Disenador({
   // dejar «Guardar cambios» apuntando al equivocado.
   const [undo, setUndo] = useState<Draft[]>([]);
   const [redo, setRedo] = useState<Draft[]>([]);
+  // Conteo: cada paso guarda lo elegido antes, para poder deshacerlo.
+  const [picked, setPicked] = useState(NONE);
+  const [pickLog, setPickLog] = useState<ReadonlySet<number>[]>([]);
+  const [pickMode, setPickMode] = useState<PickMode>("una");
+  const adding = useRef(true);
   const painting = useRef(false);
   const lastTouch = useRef(false);
+  const lastPoint = useRef({ x: 0, y: 0 });
   // El arrastre dispara eventos más rápido que los renders: se pinta sobre
   // la última versión, no sobre la del render.
   const current = useRef(draft);
   current.current = draft;
+  const pickedNow = useRef(picked);
+  pickedNow.current = picked;
 
   const names = useMemo(() => new Map(beads.map((b) => [b.code, b.name])), [beads]);
   const price = recolored ? from.price : customPrice(p, wristCm, rule);
   const priceText = recolored ? designPriceLabel(price, p) : priceLabel(price);
   const counts = Object.entries(countBeads(p, wristCm)).sort((a, b) => b[1] - a[1]);
 
+  const counting = tool === "contar";
+  const pickedByColor = pickCounts(p, picked);
+  const clearPicks = () => {
+    setPicked(NONE);
+    setPickLog([]);
+  };
+  /** Suma o quita al tocar; al arrastrar sigue haciendo lo mismo que en la primera cuenta. */
+  const pickCell = useCallback((cell: number, first: boolean) => {
+    const now = pickedNow.current;
+    const cells = cellsFor(current.current.pattern, cell, pickMode);
+    if (first) {
+      adding.current = !cells.every((c) => now.has(c));
+      setPickLog((log) => [...log.slice(-99), now]);
+    }
+    const next = withPicks(now, cells, adding.current);
+    pickedNow.current = next;
+    setPicked(next);
+  }, [pickMode]);
+
   const put = (next: Draft) => {
+    const { rows, length, repeats } = current.current.pattern;
+    // Con otro tamaño, las posiciones elegidas ya no son las mismas cuentas.
+    if (rows !== next.pattern.rows || length !== next.pattern.length || repeats !== next.pattern.repeats) clearPicks();
     current.current = next;
     onChange(next);
   };
@@ -148,7 +186,8 @@ export function Disenador({
   const load = (pattern: Pattern, designId: string | null = null, sellerId = current.current.sellerId) => {
     snapshot();
     setMirror(pattern.repeats);
-    setTool("pintar");
+    setTool((t) => (t === "contar" ? t : "pintar"));
+    clearPicks();
     put({ ...current.current, pattern, designId, sellerId });
   };
   const pick = (d: Design) => {
@@ -209,7 +248,10 @@ export function Disenador({
   }
 
   // En el telar una figura está de pie: a la derecha es otra fila del tejido, y abajo, más adelante.
-  const move = (right: number, down: number) => edit(p.repeats ? shiftPattern(p, down, right) : shiftPattern(p, right, down));
+  const move = (right: number, down: number) => {
+    clearPicks();
+    edit(p.repeats ? shiftPattern(p, down, right) : shiftPattern(p, right, down));
+  };
 
   useEffect(() => {
     const up = () => {
@@ -250,10 +292,33 @@ export function Disenador({
             hex={hex}
             wristCm={wristCm}
             piece={draft.designId ?? "propio"}
+            picked={counting ? picked : undefined}
+            onPick={counting ? pickCell : undefined}
             className={`${s.stage} ${p.repeats ? "" : s.figure}`}
             barClassName={`${s.bar} ${s.views}`}
           />
           <div className={s.paints}>
+            {counting ? (
+              <>
+                <p className={s.tally} role="status">Llevas <b>{picked.size.toLocaleString("es-CO")}</b> {picked.size === 1 ? "cuenta" : "cuentas"}</p>
+                {picked.size === 0 ? (
+                  <p className={s.note}>Toca las cuentas en la manilla o en el telar. Si tocas una marcada, se quita.</p>
+                ) : (
+                  <ul className={s.tallyColors}>
+                    {pickedByColor.map(([code, n]) => (
+                      <li key={code}><i style={{ background: hex[code] }} />{names.get(code) ?? code} <b>{n.toLocaleString("es-CO")}</b></li>
+                    ))}
+                  </ul>
+                )}
+                <div className={s.bar} role="group" aria-label="Qué se cuenta al tocar">
+                  {PICK_MODES.map(([id, text]) => (
+                    <button key={id} type="button" aria-pressed={pickMode === id} onClick={() => setPickMode(id)}>{text}</button>
+                  ))}
+                  <button type="button" disabled={!picked.size} onClick={clearPicks}>Borrar</button>
+                </div>
+              </>
+            ) : (
+              <>
             <h3>Color: <span className={s.accent}>{names.get(color)}</span></h3>
             <div className={s.palette}>
               {beads.map((b) => (
@@ -268,13 +333,43 @@ export function Disenador({
                 />
               ))}
             </div>
+              </>
+            )}
             <div className={s.bar} role="group" aria-label="Herramienta">
-              {TOOLS.map(([id, text]) => (
+              {counting ? (
+                <button type="button" className={s.go} onClick={() => setTool("pintar")}>Listo</button>
+              ) : TOOLS.map(([id, text]) => (
                 <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)}>{text}</button>
               ))}
-              <button type="button" disabled={!undo.length} onClick={() => step(undo, setUndo, setRedo)}>Deshacer</button>
-              <button type="button" disabled={!redo.length} onClick={() => step(redo, setRedo, setUndo)}>Rehacer</button>
+              {counting ? (
+                <button
+                  type="button"
+                  disabled={!pickLog.length}
+                  onClick={() => {
+                    setPicked(pickLog[pickLog.length - 1]);
+                    setPickLog(pickLog.slice(0, -1));
+                  }}
+                >
+                  Deshacer
+                </button>
+              ) : (
+                <>
+                  <button type="button" disabled={!undo.length} onClick={() => step(undo, setUndo, setRedo)}>Deshacer</button>
+                  <button type="button" disabled={!redo.length} onClick={() => step(redo, setRedo, setUndo)}>Rehacer</button>
+                  {picked.size > 0 && (
+                    <button type="button" onClick={() => edit(paintPicks(p, picked, color))}>Pintar las contadas ({picked.size.toLocaleString("es-CO")})</button>
+                  )}
+                </>
+              )}
+              <button type="button" className={s.touchOnly} aria-pressed={drags} onClick={() => setFinger(!finger)} disabled={p.repeats && zoom === 0}>
+                Arrastrar el dedo
+              </button>
             </div>
+          </div>
+          <div className={`${s.bar} ${s.zoomBar}`}>
+            <span>Telar</span>
+            <button type="button" aria-label="Alejar el telar" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}>−</button>
+            <button type="button" aria-label="Acercar el telar" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}>+</button>
           </div>
           <div className={zoom ? s.loomZoom : s.loomBox}>
             <div
@@ -290,24 +385,33 @@ export function Disenador({
               onPointerDown={(e) => {
                 lastTouch.current = e.pointerType === "touch";
                 const cell = cellAt(e.target as Element);
-                if (cell == null || tool !== "pintar" || (!drags && lastTouch.current)) return;
+                if (cell == null || (tool !== "pintar" && !counting) || (!drags && lastTouch.current)) return;
                 e.preventDefault();
                 // El dedo captura la cuenta donde empezó; se suelta para seguirlo por el telar.
                 (e.target as Element).releasePointerCapture?.(e.pointerId);
                 painting.current = true;
+                lastPoint.current = { x: e.clientX, y: e.clientY };
+                if (counting) return pickCell(cell, true);
                 snapshot();
                 paint(cell);
               }}
               onPointerMove={(e) => {
                 if (!painting.current) return;
-                const cell = cellAt(document.elementFromPoint(e.clientX, e.clientY));
-                if (cell != null) paint(cell);
+                const to = { x: e.clientX, y: e.clientY };
+                for (const { x, y } of pathBetween(lastPoint.current, to)) {
+                  const cell = cellAt(document.elementFromPoint(x, y));
+                  if (cell == null) continue;
+                  if (counting) pickCell(cell, false);
+                  else paint(cell);
+                }
+                lastPoint.current = to;
               }}
               onClick={(e) => {
                 const cell = cellAt(e.target as Element);
                 if (cell == null || tap(cell)) return;
                 // detail 0 = teclado; con el ratón ya se pintó al bajar.
                 if (e.detail !== 0 && (drags || !lastTouch.current)) return;
+                if (counting) return pickCell(cell, true);
                 snapshot();
                 paint(cell);
               }}
@@ -321,21 +425,17 @@ export function Disenador({
                     key={cell}
                     cell={cell}
                     color={hex[code]}
+                    picked={counting && picked.has(cell)}
                     label={`Fila ${p.repeats ? r : c}, cuenta ${p.repeats ? c : r}, ${names.get(code) ?? code}`}
                   />
                 );
               })}
             </div>
           </div>
-          <div className={s.bar}>
-            <button type="button" aria-label="Alejar el telar" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}>−</button>
-            <button type="button" aria-label="Acercar el telar" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}>+</button>
-            <button type="button" className={s.touchOnly} aria-pressed={drags} onClick={() => setFinger(!finger)} disabled={p.repeats && zoom === 0}>
-              Pintar arrastrando el dedo
-            </button>
-          </div>
           <p className={s.note}>
-            {p.repeats
+            {counting && (p.repeats || p.earring)
+              ? p.earring ? "Cuentas un solo arete: para el par, multiplica por dos." : "Cuentas el dibujo una sola vez, aunque se repita alrededor de la muñeca."
+              : p.repeats
               ? "Pinta el motivo en el telar: se repite alrededor de la muñeca."
               : p.earring
                 ? "Los dos aretes son iguales."
@@ -366,7 +466,10 @@ export function Disenador({
             <button type="button" aria-label="Mover arriba" onClick={() => move(0, -1)}>↑</button>
             <button type="button" aria-label="Mover abajo" onClick={() => move(0, 1)}>↓</button>
             <button type="button" aria-label="Mover a la derecha" onClick={() => move(1, 0)}>→</button>
-            <button type="button" onClick={() => edit(flipPattern(p))}>Voltear</button>
+            <button type="button" onClick={() => {
+              clearPicks();
+              edit(flipPattern(p));
+            }}>Voltear</button>
           </div>
           <div className={s.bar}>
             <button type="button" aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Pintar en espejo</button>
