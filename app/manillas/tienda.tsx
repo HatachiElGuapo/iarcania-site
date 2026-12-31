@@ -119,7 +119,7 @@ export function Tienda({
         </div>
         {stores.some((x) => !x.current) && (
           <nav className={`${s.in} ${s.stores}`} aria-label="Escoge la tienda">
-            <span>Tienda de</span>
+            <span>Tiendas</span>
             {stores.map((x) => (
               <a key={x.href} href={x.href} aria-current={x.current ? "true" : undefined}>{x.name}</a>
             ))}
