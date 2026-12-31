@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_TILT, cellAtPoint, drawBracelet, type HexByCode, type Spot } from "@/lib/manillas/render";
 import { beadsAround, type Pattern } from "@/lib/manillas/pattern";
 import { pathBetween, type Point } from "@/lib/manillas/picks";
@@ -19,6 +19,9 @@ export function Bracelet3D({
   piece,
   picked,
   onPick,
+  picking = false,
+  badge,
+  children,
   className,
   barClassName,
 }: {
@@ -30,16 +33,20 @@ export function Bracelet3D({
   piece?: string;
   /** Cuentas elegidas, que salen marcadas. */
   picked?: ReadonlySet<number>;
-  /** Con `onPick`, tocar elige una cuenta; con la manilla fija, también arrastrar (`first` = donde empezó). */
-  onPick?: (cell: number, first: boolean) => void;
+  /** Con `onPick`, tocar elige una cuenta; con `picking` la manilla queda fija y también se elige arrastrando (`first` = donde empezó). */
+  onPick?: (cell: number, first: boolean, dragging: boolean) => void;
+  picking?: boolean;
+  /** Texto sobre la manilla: cuántas van. */
+  badge?: ReactNode;
+  /** Entre la manilla y sus botones de vista. */
+  children?: ReactNode;
   className?: string;
   barClassName?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState({ angle: 0.35, tilt: DEFAULT_TILT, zoom: 1 });
-  const [fixed, setFixed] = useState(false);
   const from = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const picking = useRef(false);
+  const started = useRef(false);
   const spots = useRef<Spot[] | null>(null); // se calcula al tocar
   const around = beadsAround(pattern, wristCm);
   const focus = useMemo(() => focusRow(pattern), [pattern]);
@@ -57,30 +64,32 @@ export function Bracelet3D({
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
-    const draw = () => {
-      spots.current = null;
-      drawBracelet(cv, pattern, hex, { ...view, wristCm, mark, picked, ringOnly: true });
-    };
+    const draw = () => drawBracelet(cv, pattern, hex, { ...view, wristCm, mark, picked, ringOnly: true });
     draw();
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
   }, [pattern, hex, wristCm, mark, picked, view]);
 
-  function pick({ x, y }: Point, first: boolean) {
+  // Elegir cuentas no las cambia de sitio: solo se recalculan al mover la manilla.
+  useEffect(() => {
+    spots.current = null;
+  }, [pattern, wristCm, view]);
+
+  function pick({ x, y }: Point, dragging: boolean) {
     const cv = ref.current;
     if (!cv || !onPick) return;
     if (!spots.current) {
       const found: Spot[] = [];
-      drawBracelet(cv, pattern, hex, { ...view, wristCm, mark, picked, ringOnly: true, spots: found });
+      drawBracelet(cv, pattern, hex, { ...view, wristCm, ringOnly: true, spots: found });
       spots.current = found;
     }
     const box = cv.getBoundingClientRect();
     const cell = cellAtPoint(spots.current, x - box.left, y - box.top);
     if (cell == null) return;
     // Si el dedo empezó por fuera, la primera cuenta que toca es donde empieza.
-    onPick(cell, first || !picking.current);
-    picking.current = true;
+    onPick(cell, !started.current, dragging);
+    started.current = true;
   }
 
   const turn = (dx: number, dy: number) =>
@@ -88,38 +97,39 @@ export function Bracelet3D({
   const zoom = (by: number) => setView((v) => ({ ...v, zoom: clamp(v.zoom * by, 0.6, 3) }));
 
   return (
-    <div>
+    <div style={{ position: "relative" }}>
+      {badge}
       <canvas
         ref={ref}
         className={className}
-        style={{ touchAction: fixed && !onPick ? "pan-y" : "none", cursor: onPick ? "pointer" : fixed ? "default" : undefined }}
+        style={{ touchAction: "none", cursor: picking ? "crosshair" : undefined }}
         role="img"
         tabIndex={0}
         aria-label={`${pattern.earring ? "Par de aretes terminado" : "Manilla terminada"} en 3D. Arrastra o usa las flechas para moverla.`}
         onPointerDown={(e) => {
           from.current = { x: e.clientX, y: e.clientY, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
-          picking.current = false;
-          if (fixed) pick({ x: e.clientX, y: e.clientY }, true);
+          started.current = false;
         }}
         onPointerMove={(e) => {
           const at = from.current;
           if (!at) return;
-          if (fixed) {
-            const to = { x: e.clientX, y: e.clientY };
-            if (onPick) for (const point of pathBetween(at, to)) pick(point, false);
-            from.current = { ...to, moved: true };
-            return;
-          }
           const dx = e.clientX - at.x;
           const dy = e.clientY - at.y;
           // Un dedo nunca toca del todo quieto: hasta 6 px sigue siendo un toque.
           if (onPick && !at.moved && Math.hypot(dx, dy) < 6) return;
+          if (picking) {
+            const to = { x: e.clientX, y: e.clientY };
+            if (!at.moved) pick(at, true);
+            for (const point of pathBetween(at, to)) pick(point, true);
+            from.current = { ...to, moved: true };
+            return;
+          }
           turn(dx / 170, dy / 220);
           from.current = { x: e.clientX, y: e.clientY, moved: true };
         }}
         onPointerUp={(e) => {
-          if (from.current && !from.current.moved && !fixed) pick({ x: e.clientX, y: e.clientY }, true);
+          if (from.current && !from.current.moved) pick({ x: from.current.x, y: from.current.y }, false);
           from.current = null;
         }}
         onPointerCancel={() => (from.current = null)}
@@ -130,8 +140,8 @@ export function Bracelet3D({
           turn(d[0], d[1]);
         }}
       />
+      {children}
       <div className={barClassName}>
-        <button type="button" aria-pressed={fixed} onClick={() => setFixed(!fixed)}>Dejar fija</button>
         <button type="button" onClick={() => setView((v) => ({ ...v, tilt: 0.08, angle: pattern.earring ? 0 : (-focus * 2 * Math.PI) / around }))}>De frente</button>
         {!pattern.earring && (
           <button type="button" onClick={() => setView((v) => ({ ...v, tilt: 1.35 }))}>Desde arriba</button>

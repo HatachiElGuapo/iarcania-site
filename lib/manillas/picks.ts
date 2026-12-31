@@ -3,11 +3,11 @@ import type { Pattern } from "./pattern";
 // Cuentas elegidas en el telar para ir contándolas. Cada una es su posición en
 // `cells`: un motivo que se repite cuenta una sola vez, y un par de aretes, uno.
 
-export type PickMode = "una" | "fila" | "color";
+export type PickMode = "una" | "cuadro" | "fila" | "color";
 
 /** Lo que se elige al tocar una cuenta: ella sola, su renglón como se ve en pantalla, o todas las de su color. */
 export function cellsFor(p: Pattern, cell: number, mode: PickMode): number[] {
-  if (mode === "una") return [cell];
+  if (mode === "una" || mode === "cuadro") return [cell];
   if (mode === "color") return p.cells.flatMap((v, i) => (p.palette[v] === p.palette[p.cells[cell]] ? [i] : []));
   // Un motivo se ve acostado y una figura, de pie.
   if (p.repeats) {
@@ -15,6 +15,18 @@ export function cellsFor(p: Pattern, cell: number, mode: PickMode): number[] {
     return Array.from({ length: p.length }, (_, i) => start + i);
   }
   return Array.from({ length: p.rows }, (_, r) => r * p.length + (cell % p.length));
+}
+
+/** Las cuentas del cuadro que va de una esquina a la otra, incluidas las dos. En el aro (`ring`) va por el lado corto, aunque cruce el cierre. */
+export function cellsInBox(p: Pattern, a: number, b: number, ring = false): number[] {
+  const [r1, r2] = [Math.floor(a / p.length), Math.floor(b / p.length)].sort((x, y) => x - y);
+  const [c1, c2] = [a % p.length, b % p.length].sort((x, y) => x - y);
+  const out: number[] = [];
+  const around = ring && c2 - c1 > p.length / 2;
+  const from = around ? c2 : c1;
+  const to = around ? c1 + p.length : c2;
+  for (let r = r1; r <= r2; r++) for (let c = from; c <= to; c++) out.push(r * p.length + (c % p.length));
+  return out;
 }
 
 /** Devuelve el mismo conjunto si no cambia nada. */

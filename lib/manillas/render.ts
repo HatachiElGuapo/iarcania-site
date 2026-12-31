@@ -116,6 +116,53 @@ function outline(x: CanvasRenderingContext2D, left: number, top: number, w: numb
   }
 }
 
+const SHADOW = 44;
+const shadowCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+/** El tejido estirado con su sombra ya pintada: calcularla en cada cuadro traba el celular. */
+function shadowed(flatCanvas: HTMLCanvasElement, dpr: number) {
+  const cached = shadowCache.get(flatCanvas);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = flatCanvas.width + 2 * SHADOW * dpr;
+  canvas.height = flatCanvas.height + 2 * SHADOW * dpr;
+  const x = canvas.getContext("2d")!;
+  x.shadowColor = "#000a";
+  x.shadowBlur = 18 * dpr;
+  x.shadowOffsetY = 8 * dpr;
+  x.drawImage(flatCanvas, SHADOW * dpr, SHADOW * dpr);
+  shadowCache.set(flatCanvas, canvas);
+  return canvas;
+}
+
+// El tejido del aro en una sola imagen, como se ve de afuera: cada columna se
+// pinta de un golpe, en vez de cuenta por cuenta. Es lo que deja girar la
+// manilla sin trabas en un celular.
+const SHEET_PIXELS = 1_600_000;
+const sheetCache = new WeakMap<Pattern, { k: number; hex: HexByCode; canvas: HTMLCanvasElement }>();
+
+function sheet(p: Pattern, hex: HexByCode, size: number, keep: boolean) {
+  const most = Math.floor(Math.sqrt(SHEET_PIXELS / (p.rows * p.length)));
+  const k = Math.max(6, Math.min(SIZE, most, Math.ceil(size / 8) * 8));
+  const cached = sheetCache.get(p);
+  if (cached?.k === k && cached.hex === hex) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = p.length * k;
+  canvas.height = p.rows * k;
+  const x = canvas.getContext("2d")!;
+  x.fillStyle = THREAD;
+  x.fillRect(0, 0, canvas.width, canvas.height);
+  for (let r = 0; r < p.rows; r++) {
+    // Una figura de pie va acostada en el aro, con la cabeza a la izquierda: su
+    // borde derecho queda arriba. Al revés se vería en espejo.
+    const y = (p.repeats ? r : p.rows - 1 - r) * k;
+    for (let c = 0; c < p.length; c++) x.drawImage(bead(hexOf(p, r * p.length + c, hex), 0), c * k, y, k, k);
+  }
+  const made = { k, hex, canvas };
+  if (keep) sheetCache.set(p, made);
+  return made;
+}
+
 const HOOK = 5.4; // alto del gancho, en cuentas
 
 /**
@@ -161,12 +208,16 @@ function drawEarring(
   const bw = across * (Math.abs(cos) + 0.7 * Math.abs(sin));
   const bh = o.step * (Math.cos(o.tilt) + 0.35 * Math.sin(o.tilt));
   const row = o.step * Math.cos(o.tilt);
-  drawHook(x, o.cx, o.top, o.step, cos);
+  if (!o.spots) drawHook(x, o.cx, o.top, o.step, cos);
   const shade = Math.min(4, Math.round(Math.abs(sin) * 2.2 + (cos < 0 ? 1 : 0)));
   const cols = Array.from({ length: p.rows }, (_, r) => ({ r, d: (r - (p.rows - 1) / 2) * across }));
   cols.sort((a, b) => a.d * sin - b.d * sin); // de atrás hacia adelante
   for (const { r, d } of cols) {
     const left = o.cx + d * cos - bw / 2;
+    if (o.spots) {
+      for (let c = 0; c < p.length; c++) o.spots.push({ cell: r * p.length + c, x: left, y: o.top + c * row, ax: bw, ay: 0, h: row });
+      continue;
+    }
     x.fillStyle = THREAD;
     x.fillRect(left, o.top, bw, row * p.length);
     for (let c = 0; c < p.length; c++) {
@@ -177,9 +228,7 @@ function drawEarring(
         x.lineWidth = Math.max(1, o.step * 0.12);
         x.strokeRect(left + 1, y + 1, bw - 2, bh - 2);
       }
-      const cell = r * p.length + c;
-      if (o.picked?.has(cell)) outline(x, left, y, bw, bh);
-      o.spots?.push({ cell, x: left, y, ax: bw, ay: 0, h: row });
+      if (o.picked?.has(r * p.length + c)) outline(x, left, y, bw, bh);
     }
   }
 }
@@ -215,7 +264,7 @@ export function drawBracelet(
     ringOnly = false, //    sin el tejido estirado al lado
     mark = null as number | null, // fila del tejido que se resalta
     picked = undefined as ReadonlySet<number> | undefined, // cuentas elegidas
-    spots = undefined as Spot[] | undefined, // se llena con el lugar de cada cuenta
+    spots = undefined as Spot[] | undefined, // si viene, no dibuja: la llena con el lugar de cada cuenta
   } = {},
 ) {
   const w = cv.clientWidth;
@@ -228,13 +277,15 @@ export function drawBracelet(
   const dpr = h < 200 ? Math.min(screen * 3, w < TINY ? 6 : 3) : screen;
   const pw = Math.round(w * dpr);
   const ph = Math.round(h * dpr);
-  if (cv.width !== pw || cv.height !== ph) {
+  if (!spots && (cv.width !== pw || cv.height !== ph)) {
     cv.width = pw;
     cv.height = ph;
   }
   const x = cv.getContext("2d")!;
-  x.setTransform(dpr, 0, 0, dpr, 0, 0);
-  x.clearRect(0, 0, w, h);
+  if (!spots) {
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, w, h);
+  }
 
   if (p.earring) {
     // El par completo, con sus ganchos.
@@ -283,12 +334,7 @@ export function drawBracelet(
     const side = thumb ? w * 0.05 : 0;
     room = Math.min(w - 2 * side - fw - gap, h * 0.95);
     const left = (w - fw - gap - room) / 2;
-    x.save();
-    x.shadowColor = "#000a";
-    x.shadowBlur = 18 * dpr;
-    x.shadowOffsetY = 8 * dpr;
-    x.drawImage(canvas, left, (h - fh) / 2, fw, fh);
-    x.restore();
+    x.drawImage(shadowed(canvas, dpr), left - SHADOW, (h - fh) / 2 - SHADOW, fw + 2 * SHADOW, fh + 2 * SHADOW);
     cx = left + fw + gap + room / 2;
   }
 
@@ -301,6 +347,7 @@ export function drawBracelet(
   const R = zoom * Math.min(room * 0.44, w * 0.42, (h * 0.9) / (2 * SIN * 1.08 + band * COS));
   const cy = h / 2;
 
+  if (!spots) {
   x.save();
   x.translate(cx, cy + R * SIN * 0.12 + (band * R * COS) / 2);
   x.scale(1, SIN * 1.02);
@@ -311,13 +358,15 @@ export function drawBracelet(
   x.fillStyle = g;
   x.fillRect(-R * 1.2, -R * 1.2, R * 2.4, R * 2.4);
   x.restore();
+  }
 
   const columns = Array.from({ length: around }, (_, c) => {
     const t = c * step + angle;
     return { z: Math.cos(t), s: Math.sin(t), c };
   }).sort((a, b) => a.z - b.z); // de atrás hacia adelante
 
-  x.fillStyle = THREAD;
+  const woven = spots ? null : sheet(p, hex, R * step * dpr, !thumb);
+  const place = (r: number) => (p.repeats ? r : p.rows - 1 - r);
   for (const { z, s, c } of columns) {
     const near = 1 + z * 0.1;
     const X = cx + R * s * near;
@@ -325,33 +374,39 @@ export function drawBracelet(
     const ux = R * step * z * near;
     const uy = -R * step * s * SIN * near;
     const bh = R * step * tall * COS * near;
+    const left = X - ux * 0.51;
+    const top = Y - uy * 0.51 - (p.rows * bh) / 2;
+    const col = c % p.length;
+    if (!woven) {
+      for (let r = 0; r < p.rows; r++) {
+        spots!.push({ cell: r * p.length + col, x: left, y: top + place(r) * bh, ax: ux * 1.02, ay: uy * 1.02, h: bh });
+      }
+      continue;
+    }
     const pad = Math.min(SIZE, 70 / Math.max(1, Math.abs(ux) * dpr));
     const shade =
       z < 0
         ? Math.min(5, 2 + Math.round((1 + s) * 1.2))
         : Math.max(0, Math.min(4, Math.round((s + 0.35) ** 2 * 2.1)));
-    for (let r = 0; r < p.rows; r++) {
-      // Una figura de pie va acostada en el aro, con la cabeza a la izquierda: su
-      // borde derecho queda arriba. Al revés se vería en espejo.
-      const y = Y + ((p.repeats ? r : p.rows - 1 - r) - (p.rows - 1) / 2) * bh;
-      x.setTransform(
-        ((dpr * ux) / SIZE) * 1.02,
-        ((dpr * uy) / SIZE) * 1.02,
-        0,
-        (dpr * bh) / SIZE,
-        dpr * (X - ux * 0.51),
-        dpr * (y - uy * 0.51 - bh / 2),
-      );
-      x.fillRect(-pad, -1, SIZE + 2 * pad, SIZE + 2);
-      x.drawImage(bead(hexOf(p, r * p.length + (c % p.length), hex), shade), 0, 0);
-      if (c === mark) {
-        x.strokeStyle = "#ffd98a";
-        x.lineWidth = 9;
-        x.strokeRect(4, 4, SIZE - 8, SIZE - 8);
+    const high = SIZE * p.rows;
+    // Cada cuenta mide SIZE en estas coordenadas, con la columna completa hacia abajo.
+    x.setTransform(((dpr * ux) / SIZE) * 1.02, ((dpr * uy) / SIZE) * 1.02, 0, (dpr * bh) / SIZE, dpr * left, dpr * top);
+    x.fillStyle = THREAD;
+    x.fillRect(-pad, -1, SIZE + 2 * pad, high + 2);
+    x.drawImage(woven.canvas, col * woven.k, 0, woven.k, woven.canvas.height, 0, 0, SIZE, high);
+    if (shade) {
+      x.fillStyle = `rgba(12,8,14,${shade * 0.13})`;
+      x.fillRect(0, 0, SIZE, high);
+    }
+    if (c === mark) {
+      x.strokeStyle = "#ffd98a";
+      x.lineWidth = 9;
+      for (let r = 0; r < p.rows; r++) x.strokeRect(4, r * SIZE + 4, SIZE - 8, SIZE - 8);
+    }
+    if (picked?.size) {
+      for (let r = 0; r < p.rows; r++) {
+        if (picked.has(r * p.length + col)) outline(x, 1, place(r) * SIZE + 1, SIZE - 2, SIZE - 2);
       }
-      const cell = r * p.length + (c % p.length);
-      if (picked?.has(cell)) outline(x, 1, 1, SIZE - 2, SIZE - 2);
-      spots?.push({ cell, x: X - ux * 0.51, y: y - uy * 0.51 - bh / 2, ax: ux * 1.02, ay: uy * 1.02, h: bh });
     }
   }
 }

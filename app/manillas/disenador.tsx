@@ -22,7 +22,7 @@ import {
   totalBeads,
   type Pattern,
 } from "@/lib/manillas/pattern";
-import { cellsFor, paintPicks, pathBetween, pickCounts, withPicks, type PickMode } from "@/lib/manillas/picks";
+import { cellsFor, cellsInBox, paintPicks, pathBetween, pickCounts, withPicks, type PickMode } from "@/lib/manillas/picks";
 import { MOTIF_NAMES, blankFigure, makeMotif } from "@/lib/manillas/motifs";
 import { saveDesign, updateDesignPattern } from "./actions";
 import { WristSelect, stallOf, type Asking, type Design, type Draft, type Stall } from "./comun";
@@ -39,7 +39,8 @@ const TOOLS = [
   ["tomar", "Tomar color"],
 ] as const;
 const PICK_MODES: [PickMode, string][] = [
-  ["una", "De a una"],
+  ["una", "Una"],
+  ["cuadro", "Cuadro"],
   ["fila", "Fila"],
   ["color", "Color"],
 ];
@@ -130,7 +131,11 @@ export function Disenador({
   const [picked, setPicked] = useState(NONE);
   const [pickLog, setPickLog] = useState<ReadonlySet<number>[]>([]);
   const [pickMode, setPickMode] = useState<PickMode>("una");
-  const adding = useRef(true);
+  const boxStart = useRef({ cell: 0, before: NONE });
+  const [corner, setCorner] = useState<number | null>(null); // primera esquina tocada
+  const [choosing, setChoosing] = useState(true); // contando: arrastrar sobre la manilla elige, o la gira
+  const dragStart = useRef<number | null>(null);
+  const dragged = useRef(false);
   const painting = useRef(false);
   const lastTouch = useRef(false);
   const lastPoint = useRef({ x: 0, y: 0 });
@@ -140,6 +145,8 @@ export function Disenador({
   current.current = draft;
   const pickedNow = useRef(picked);
   pickedNow.current = picked;
+  const cornerNow = useRef(corner);
+  cornerNow.current = corner;
 
   const names = useMemo(() => new Map(beads.map((b) => [b.code, b.name])), [beads]);
   const price = recolored ? from.price : customPrice(p, wristCm, rule);
@@ -147,23 +154,45 @@ export function Disenador({
   const counts = Object.entries(countBeads(p, wristCm)).sort((a, b) => b[1] - a[1]);
 
   const counting = tool === "contar";
+  const choose = () => {
+    setTool("contar");
+    setChoosing(true);
+    setFinger(true); // para contar, lo natural es pasar el dedo
+  };
+  const stopCounting = () => {
+    setTool("pintar");
+    setFinger(false);
+    setCorner(null);
+  };
   const pickedByColor = pickCounts(p, picked);
   const clearPicks = () => {
     setPicked(NONE);
     setPickLog([]);
+    setCorner(null);
   };
-  /** Suma o quita al tocar; al arrastrar sigue haciendo lo mismo que en la primera cuenta. */
-  const pickCell = useCallback((cell: number, first: boolean) => {
+  /** Tocar suma o quita; arrastrar siempre suma. Con «Cuadro» se arrastra, o se tocan las dos esquinas. */
+  const pickCell = useCallback((cell: number, first: boolean, dragging: boolean, ring = false) => {
     const now = pickedNow.current;
-    const cells = cellsFor(current.current.pattern, cell, pickMode);
-    if (first) {
-      adding.current = !cells.every((c) => now.has(c));
+    const pattern = current.current.pattern;
+    const apply = (next: ReadonlySet<number>) => {
+      pickedNow.current = next;
+      setPicked(next);
+    };
+    const closing = pickMode === "cuadro" && !dragging && cornerNow.current != null;
+    if (first && !closing) {
+      boxStart.current = { cell, before: now };
       setPickLog((log) => [...log.slice(-99), now]);
     }
-    const next = withPicks(now, cells, adding.current);
-    pickedNow.current = next;
-    setPicked(next);
+    if (pickMode === "cuadro") {
+      const { cell: from, before } = boxStart.current;
+      apply(withPicks(before, cellsInBox(pattern, from, cell, ring), true));
+      setCorner(dragging || closing ? null : cell);
+      return;
+    }
+    const cells = cellsFor(pattern, cell, pickMode);
+    apply(withPicks(now, cells, dragging || !cells.every((c) => now.has(c))));
   }, [pickMode]);
+  const pickOnRing = useCallback((cell: number, first: boolean, dragging: boolean) => pickCell(cell, first, dragging, true), [pickCell]);
 
   const put = (next: Draft) => {
     const { rows, length, repeats } = current.current.pattern;
@@ -293,16 +322,30 @@ export function Disenador({
             wristCm={wristCm}
             piece={draft.designId ?? "propio"}
             picked={counting ? picked : undefined}
-            onPick={counting ? pickCell : undefined}
+            onPick={counting ? pickOnRing : undefined}
+            picking={counting && choosing}
+            badge={counting && <div className={s.badge} aria-hidden="true"><b>{picked.size.toLocaleString("es-CO")}</b> {picked.size === 1 ? "cuenta" : "cuentas"}</div>}
             className={`${s.stage} ${p.repeats ? "" : s.figure}`}
             barClassName={`${s.bar} ${s.views}`}
-          />
+          >
+            <div className={s.hands} role="group" aria-label="Qué hace el dedo o el ratón sobre la manilla">
+              <button type="button" aria-pressed={!counting || !choosing} onClick={() => setChoosing(false)}>Mover la manilla</button>
+              <button type="button" aria-pressed={counting && choosing} onClick={choose}>Elegir y contar</button>
+            </div>
+          </Bracelet3D>
           <div className={s.paints}>
             {counting ? (
               <>
                 <p className={s.tally} role="status">Llevas <b>{picked.size.toLocaleString("es-CO")}</b> {picked.size === 1 ? "cuenta" : "cuentas"}</p>
-                {picked.size === 0 ? (
-                  <p className={s.note}>Toca las cuentas en la manilla o en el telar. Si tocas una marcada, se quita.</p>
+                <div className={s.tallyInfo}>
+                {corner != null ? (
+                  <p className={s.note}>Ahora toca la esquina contraria.</p>
+                ) : picked.size === 0 ? (
+                  <p className={s.note}>
+                    {pickMode === "cuadro"
+                      ? "Arrastra de una esquina a la otra, o toca las dos esquinas."
+                      : "Toca las cuentas o pasa el dedo por encima. Si tocas una marcada, se quita."}
+                  </p>
                 ) : (
                   <ul className={s.tallyColors}>
                     {pickedByColor.map(([code, n]) => (
@@ -310,9 +353,13 @@ export function Disenador({
                     ))}
                   </ul>
                 )}
+                </div>
                 <div className={s.bar} role="group" aria-label="Qué se cuenta al tocar">
                   {PICK_MODES.map(([id, text]) => (
-                    <button key={id} type="button" aria-pressed={pickMode === id} onClick={() => setPickMode(id)}>{text}</button>
+                    <button key={id} type="button" aria-pressed={pickMode === id} onClick={() => {
+                      setPickMode(id);
+                      setCorner(null);
+                    }}>{text}</button>
                   ))}
                   <button type="button" disabled={!picked.size} onClick={clearPicks}>Borrar</button>
                 </div>
@@ -337,9 +384,9 @@ export function Disenador({
             )}
             <div className={s.bar} role="group" aria-label="Herramienta">
               {counting ? (
-                <button type="button" className={s.go} onClick={() => setTool("pintar")}>Listo</button>
+                <button type="button" className={s.go} onClick={stopCounting}>Listo</button>
               ) : TOOLS.map(([id, text]) => (
-                <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)}>{text}</button>
+                <button key={id} type="button" aria-pressed={tool === id} onClick={() => (id === "contar" ? choose() : setTool(id))}>{text}</button>
               ))}
               {counting ? (
                 <button
@@ -348,6 +395,7 @@ export function Disenador({
                   onClick={() => {
                     setPicked(pickLog[pickLog.length - 1]);
                     setPickLog(pickLog.slice(0, -1));
+                    setCorner(null);
                   }}
                 >
                   Deshacer
@@ -361,9 +409,11 @@ export function Disenador({
                   )}
                 </>
               )}
-              <button type="button" className={s.touchOnly} aria-pressed={drags} onClick={() => setFinger(!finger)} disabled={p.repeats && zoom === 0}>
-                Arrastrar el dedo
-              </button>
+              {!(p.repeats && zoom === 0) && (
+                <button type="button" className={s.touchOnly} aria-pressed={counting ? undefined : drags} onClick={() => setFinger(!finger)}>
+                  {!counting ? "Arrastrar el dedo" : finger ? "Mover la página" : "Elegir arrastrando"}
+                </button>
+              )}
             </div>
           </div>
           <div className={`${s.bar} ${s.zoomBar}`}>
@@ -384,6 +434,7 @@ export function Disenador({
               }}
               onPointerDown={(e) => {
                 lastTouch.current = e.pointerType === "touch";
+                dragged.current = false;
                 const cell = cellAt(e.target as Element);
                 if (cell == null || (tool !== "pintar" && !counting) || (!drags && lastTouch.current)) return;
                 e.preventDefault();
@@ -391,7 +442,8 @@ export function Disenador({
                 (e.target as Element).releasePointerCapture?.(e.pointerId);
                 painting.current = true;
                 lastPoint.current = { x: e.clientX, y: e.clientY };
-                if (counting) return pickCell(cell, true);
+                dragStart.current = cell;
+                if (counting) return; // todavía no se sabe si es un toque o un arrastre
                 snapshot();
                 paint(cell);
               }}
@@ -401,8 +453,16 @@ export function Disenador({
                 for (const { x, y } of pathBetween(lastPoint.current, to)) {
                   const cell = cellAt(document.elementFromPoint(x, y));
                   if (cell == null) continue;
-                  if (counting) pickCell(cell, false);
-                  else paint(cell);
+                  if (!counting) {
+                    paint(cell);
+                    continue;
+                  }
+                  if (!dragged.current) {
+                    if (cell === dragStart.current) continue;
+                    dragged.current = true;
+                    pickCell(dragStart.current ?? cell, true, true);
+                  }
+                  pickCell(cell, false, true);
                 }
                 lastPoint.current = to;
               }}
@@ -410,8 +470,11 @@ export function Disenador({
                 const cell = cellAt(e.target as Element);
                 if (cell == null || tap(cell)) return;
                 // detail 0 = teclado; con el ratón ya se pintó al bajar.
+                if (counting) {
+                  if (!dragged.current) pickCell(cell, true, false);
+                  return;
+                }
                 if (e.detail !== 0 && (drags || !lastTouch.current)) return;
-                if (counting) return pickCell(cell, true);
                 snapshot();
                 paint(cell);
               }}
