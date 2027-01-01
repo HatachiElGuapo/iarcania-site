@@ -1,11 +1,14 @@
 import { asc, desc, eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/app/dashboard/manillas/action-form";
+import { Compartir } from "@/app/dashboard/manillas/compartir";
 import { Badge, Button, Card, EmptyState, Input, Labeled, PageHeader, Textarea } from "@/components/ui";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { bookOrders } from "@/lib/db/schema/libreria";
 import { BOOKS, bookState, cop, totalText } from "@/lib/libreria/books";
+import { bookUrl } from "@/lib/libreria/host";
 import { bookstoreUserId } from "@/lib/libreria/session";
 import { getBookstore } from "@/lib/libreria/shop";
 import { noticePhone } from "@/lib/manillas/notify";
@@ -23,6 +26,7 @@ export default async function LibreriaPanelPage() {
       </div>
     );
   }
+  const host = (await headers()).get("host");
   const sold = shop?.sold ?? [];
   const forSale = BOOKS.filter((b) => !b.keep);
   const left = forSale.filter((b) => bookState(b, sold) === "venta").length;
@@ -105,11 +109,12 @@ export default async function LibreriaPanelPage() {
             {forSale.map((b) => {
               const isSold = sold.includes(b.id);
               return (
-                <div key={b.id} className="flex items-center gap-3 border-b border-line p-3.5 last:border-b-0">
-                  <div className="min-w-0 flex-1">
+                <div key={b.id} className="flex flex-wrap items-center gap-3 border-b border-line p-3.5 last:border-b-0">
+                  <div className="min-w-[140px] flex-1">
                     <p className="text-body text-ink [overflow-wrap:anywhere]">{b.title}</p>
                     <p className="text-meta text-ink-muted">{b.price == null ? "Precio por confirmar" : cop(b.price)}{isSold && " · Vendido"}</p>
                   </div>
+                  <Compartir link={bookUrl(host, b.id)} name={b.title} visible={shop.isOpen} />
                   <ActionForm action={setBookSold} hidden={{ id: b.id, sold: isSold ? "0" : "1" }} submitLabel={isSold ? "Volver a vender" : "Marcar vendido"} />
                 </div>
               );

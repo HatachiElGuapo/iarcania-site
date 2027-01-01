@@ -14,8 +14,8 @@ export function findPiece<T extends Piece>(pieces: T[], ref: string): T | undefi
 }
 
 /** Abre el menú de compartir del celular; donde no hay, copia el enlace. Devuelve true si lo copió. */
-export async function shareLink(path: string, title: string): Promise<boolean> {
-  const url = publicOrigin(location.host) + path;
+export async function shareLink(link: string, title: string): Promise<boolean> {
+  const url = new URL(link, publicOrigin(location.host)).href; // un enlace completo queda igual
   if (navigator.share) {
     try {
       await navigator.share({ title, url });

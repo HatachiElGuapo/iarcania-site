@@ -10,6 +10,13 @@ export const BOOKS_ORDER = "/api/libreria/pedido";
 export const isBooksHost = (host: string | null | undefined) =>
   !!host && host.toLowerCase().replace(/\.?(:\d+)?$/, "") === BOOKS_HOST;
 
+/** El enlace propio de un libro. En línea siempre es la dirección pública, porque el panel es privado. */
+export const bookUrl = (host: string | null | undefined, id: string) =>
+  `${booksOrigin(host)}${!host || onlineHost(host) ? "/" : PAGE}?libro=${id}`;
+
+const onlineHost = (host: string) => /(^|\.)iarcania\.com(:\d+)?$/i.test(host);
+export const booksOrigin = (host: string | null | undefined) => (!host || onlineHost(host) ? `https://${BOOKS_HOST}` : `http://${host}`);
+
 /** Qué hacer con una petición a la dirección de la librería. "panel" = solo con la sesión de la librería. */
 export function booksAccess(method: string, path: string): "ok" | "no" | "panel" | { rewrite: string } | { redirect: string } {
   if (path === BOOKS_PANEL) return "panel";

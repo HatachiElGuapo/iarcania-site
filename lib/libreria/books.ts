@@ -22,6 +22,8 @@ export type BookState = "venta" | "vendido" | "guardado";
 export const bookState = (b: Book, sold: readonly string[]): BookState =>
   b.keep ? "guardado" : sold.includes(b.id) ? "vendido" : "venta";
 
+export const STATE_TEXT = { guardado: "No está a la venta", vendido: "Vendido" } as const;
+
 export const cop = (n: number) => "$" + n.toLocaleString("es-CO");
 
 /** Lo que se guarda de cada libro en un pedido: el precio del día en que se pidió. */

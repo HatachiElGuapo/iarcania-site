@@ -96,7 +96,7 @@ export function Catalogo({
               </label>
             </ActionForm>
             <Foto id={d.id} name={d.name} photo={d.photo} fixed={isPhotoOnly(d.pattern)} />
-            <div className="mt-2.5"><Compartir path={piecePath(store, d)} name={d.name} visible={isOpen && d.isPublished} /></div>
+            <div className="mt-2.5"><Compartir link={piecePath(store, d)} name={d.name} visible={isOpen && d.isPublished} /></div>
           </div>
           {others.length > 0 && (
             <ActionForm action={giveDesign} hidden={{ id: d.id }} submitLabel="Pasar" className="flex items-start gap-1.5">
