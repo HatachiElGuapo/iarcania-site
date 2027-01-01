@@ -6,7 +6,7 @@ import { BraceletCanvas } from "@/components/manillas/bracelet-canvas";
 import { db } from "@/lib/db/client";
 import { braceletDesigns, braceletOrders } from "@/lib/db/schema/manillas";
 import { storePath } from "@/lib/manillas/host";
-import { CLIENT_STATUS, ORDER_FLOW, cop, isPhotoOnly, priceLabel, type OrderStatus } from "@/lib/manillas/pattern";
+import { CLIENT_STATUS, ORDER_FLOW, cop, isPhotoOnly, priceLabel, type OrderStatus, unitLabel } from "@/lib/manillas/pattern";
 import { getBeads, getSellerShop, sellerLabel } from "@/lib/manillas/shop";
 import s from "../../manillas.module.css";
 
@@ -50,7 +50,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   const photo = design?.isPublished && shop?.isOpen ? design.photo : null;
   const at = ORDER_FLOW.indexOf(order.status as OrderStatus);
   const { pattern, quantity, unitPrice } = order;
-  const units = pattern.earring ? (quantity === 1 ? "par" : "pares") : quantity === 1 ? "manilla" : "manillas";
+  const units = unitLabel(pattern, quantity);
   const text = encodeURIComponent(`Hola, te escribo por el pedido #${order.number} (${order.designName}).`);
 
   return (

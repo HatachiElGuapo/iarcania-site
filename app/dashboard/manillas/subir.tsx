@@ -73,7 +73,8 @@ export function Subir() {
         <Labeled label="Qué es">
           <Select name="kind" defaultValue="manilla">
             <option value="manilla">Manilla</option>
-            <option value="aretes">Aretes</option>
+            <option value="aretes">Par de aretes</option>
+            <option value="arete">Un solo arete</option>
           </Select>
         </Labeled>
       </div>

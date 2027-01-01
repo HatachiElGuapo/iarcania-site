@@ -8,6 +8,7 @@ export type Pattern = {
   palette: string[]; // códigos de color (bracelet_beads.code)
   cells: number[]; //  índice en palette, cells[r * length + c]
   earring?: boolean; // cuelga en vez de rodear la muñeca; se vende y se cuenta por par
+  single?: boolean; //  un arete que quedó sin pareja: se vende por unidad
 };
 
 export type BeadColor = { code: string; name: string; hex: string };
@@ -23,14 +24,21 @@ export const MAX_LENGTH = 90;
 const MAX_COLORS = 40;
 
 /** Una pieza ya hecha que se sube solo con su foto: no tiene tejido que dibujar ni contar. */
-export const photoOnlyPattern = (earring: boolean): Pattern => ({
+export const photoOnlyPattern = (earring: boolean, single = false): Pattern => ({
   rows: 0,
   length: 0,
   repeats: false,
   palette: [],
   cells: [],
   ...(earring ? { earring: true } : {}),
+  ...(earring && single ? { single: true } : {}),
 });
+
+/** Cómo se cuenta lo que se vende: «par», «aretes», «manilla»… */
+export function unitLabel(p: Pick<Pattern, "earring" | "single">, quantity: number): string {
+  const [one, many] = !p.earring ? ["manilla", "manillas"] : p.single ? ["arete", "aretes"] : ["par", "pares"];
+  return quantity === 1 ? one : many;
+}
 export const isPhotoOnly = (p: Pattern) => p.cells.length === 0;
 
 /** Cuentas alrededor de la muñeca. Una figura completa no cambia con la talla. */

@@ -140,7 +140,7 @@ export default async function ManillasTallerPage({
       {tab === "pedidos" && (
         <Pedidos orders={orders} shop={shop} hex={hex} estado={estado} origin={origin} photos={new Map(designs.map((d) => [d.id, d.photo]))} />
       )}
-      {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} store={store} q={q} />}
+      {tab === "catalogo" && <Catalogo designs={designs} others={others} hex={hex} fromNotebook={fromNotebook} store={store} isOpen={shop.isOpen} q={q} />}
       {tab === "inventario" && <div className="max-w-[560px]"><Inventario beads={beads} /></div>}
       {tab === "vendedores" && <div className="max-w-[640px]"><Vendedores others={others} origin={origin} /></div>}
       {tab === "ajustes" && <div className="max-w-[560px]"><Ajustes shop={shop} link={origin + store} noticePhone={await noticePhone(userId, shop.whatsapp)} /></div>}

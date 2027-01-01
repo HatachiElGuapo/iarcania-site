@@ -12,6 +12,7 @@ import {
   priceLabel,
   totalBeads,
   type OrderStatus,
+  unitLabel,
 } from "@/lib/manillas/pattern";
 import type { HexByCode } from "@/lib/manillas/render";
 import { trackPath } from "@/lib/manillas/host";
@@ -138,7 +139,7 @@ export function Pedidos({
                   </a>
                 </p>
                 <p className="text-meta text-ink-muted">
-                  {o.quantity} {o.pattern.earring ? (o.quantity === 1 ? "par" : "pares") : `de ${o.wristCm} cm`} ·{" "}
+                  {o.quantity} {o.pattern.earring ? unitLabel(o.pattern, o.quantity) : `de ${o.wristCm} cm`} ·{" "}
                   {o.unitPrice == null ? priceLabel(null) : cop(o.unitPrice * o.quantity)} · {dateFmt.format(o.createdAt)}
                 </p>
                 {o.notes && <p className="mt-1 text-body text-ink [overflow-wrap:anywhere]">{o.notes}</p>}

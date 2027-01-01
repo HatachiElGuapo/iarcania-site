@@ -145,7 +145,7 @@ export async function addPhotoDesign(fd: FormData): Promise<ActionResult> {
       price,
       description: text(fd, "description", 200) || null,
       photo: photoPath(id, Date.now()),
-      pattern: photoOnlyPattern(fd.get("kind") === "aretes"),
+      pattern: photoOnlyPattern(fd.get("kind") !== "manilla", fd.get("kind") === "arete"),
       isPublished,
     });
     await tx.insert(braceletPhotos).values({ designId: id, data });
