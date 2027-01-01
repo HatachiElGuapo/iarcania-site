@@ -5,7 +5,9 @@ import type { braceletDesigns } from "@/lib/db/schema/manillas";
 import type { HexByCode } from "@/lib/manillas/render";
 import { sellerLabel } from "@/lib/manillas/shop";
 import { isPhotoOnly } from "@/lib/manillas/pattern";
+import { piecePath } from "@/lib/manillas/share";
 import { ActionForm } from "./action-form";
+import { Compartir } from "./compartir";
 import { Foto } from "./foto";
 import { Subir } from "./subir";
 import { addNotebookDesigns, deleteDesign, giveDesign, publishAll, updateDesign } from "./actions";
@@ -18,6 +20,7 @@ export function Catalogo({
   hex,
   fromNotebook,
   store,
+  isOpen,
   q = "",
 }: {
   designs: (typeof braceletDesigns.$inferSelect)[];
@@ -25,6 +28,7 @@ export function Catalogo({
   hex: HexByCode;
   fromNotebook: number; // diseños del cuaderno que faltan por traer
   store: string; // la página de su tienda
+  isOpen: boolean;
   q?: string;
 }) {
   const allPublished = designs.every((d) => d.isPublished);
@@ -92,6 +96,7 @@ export function Catalogo({
               </label>
             </ActionForm>
             <Foto id={d.id} name={d.name} photo={d.photo} fixed={isPhotoOnly(d.pattern)} />
+            <div className="mt-2.5"><Compartir path={piecePath(store, d)} name={d.name} visible={isOpen && d.isPublished} /></div>
           </div>
           {others.length > 0 && (
             <ActionForm action={giveDesign} hidden={{ id: d.id }} submitLabel="Pasar" className="flex items-start gap-1.5">

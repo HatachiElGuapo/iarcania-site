@@ -16,6 +16,7 @@ test("el aviso trae lo necesario para responder", () => {
 test("aretes sin talla, sin precio y sin notas", () => {
   const t = orderNotice({ ...base, earring: true, quantity: 1, total: null, notes: null });
   assert.ok(t.includes("1 par\n"));
+  assert.ok(orderNotice({ ...base, earring: true, single: true, quantity: 1 }).includes("1 arete\n"));
   assert.ok(t.includes("*Precio por confirmar*"));
   assert.ok(!t.includes("📝") && !t.includes("muñeca"));
 });

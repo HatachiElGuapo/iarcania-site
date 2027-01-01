@@ -17,11 +17,13 @@ import {
   priceLabel,
   recolorName,
   totalBeads,
+  unitLabel,
   type BeadColor,
   type Pattern,
   type PriceRule,
 } from "@/lib/manillas/pattern";
 import { MOTIF_NAMES, blankFigure, colorways, makeMotif } from "@/lib/manillas/motifs";
+import { piecePath, shareLink } from "@/lib/manillas/share";
 import { createOrder, saveDesign, type OrderResult } from "./actions";
 import { WristSelect, stallOf, type Asking, type Design, type Draft, type Seller, type Stall } from "./comun";
 import { Disenador } from "./disenador";
@@ -45,6 +47,8 @@ function readDraft(stalls: Stall[]): Draft | null {
 
 export function Tienda({
   brand,
+  path,
+  startId,
   stores,
   seller,
   designs: published,
@@ -54,6 +58,8 @@ export function Tienda({
   isOpen,
 }: {
   brand: string;
+  path: string; // la dirección de esta tienda
+  startId?: string | null; // la pieza del enlace con que llegó; null si ya no está
   stores: { href: string; name: string; current: boolean }[]; // las abiertas
   seller: Seller;
   designs: Design[];
@@ -82,6 +88,7 @@ export function Tienda({
     sellerId: stalls[0].id,
   }));
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [picked, setPicked] = useState(startId); // sigue ahí al volver del diseñador
 
   // El borrador y la pestaña (#disena) se leen después de montar, para no
   // desajustar la hidratación.
@@ -130,6 +137,9 @@ export function Tienda({
         {view === "catalogo" ? (
           <Catalogo
             designs={designs}
+            path={path}
+            startId={picked}
+            onPick={setPicked}
             stalls={stalls}
             onAsk={setAsking}
             onEdit={(d, pattern, wristCm) => {
@@ -160,16 +170,24 @@ export function Tienda({
 
 function Catalogo({
   designs,
+  path,
+  startId,
+  onPick,
   stalls,
   onAsk,
   onEdit,
 }: {
   designs: Design[];
+  path: string;
+  startId?: string | null;
+  onPick: (id: string) => void;
   stalls: Stall[];
   onAsk: (a: Asking) => void;
   onEdit: (d: Design, pattern: Pattern, wristCm: number) => void;
 }) {
-  const [id, setId] = useState(designs[0]?.id);
+  const [id, setId] = useState(startId ?? designs[0]?.id);
+  const [gone, setGone] = useState(startId === null);
+  const [copied, setCopied] = useState(false);
   const [combo, setCombo] = useState(0);
   const [photo, setPhoto] = useState(false);
   const [moving, setMoving] = useState(true);
@@ -203,6 +221,7 @@ function Catalogo({
   return (
     <div className={s.stageBg}>
       <div className={s.in}>
+        {gone && <p className={`${s.sub} ${s.gone}`} role="status">La pieza de ese enlace ya no está en la tienda. Mira las demás.</p>}
         {(photo || onlyPhoto) && design.photo ? (
           <Image src={design.photo} alt={`Foto de la manilla ${design.name}`} width={425} height={1400} unoptimized={design.photo.includes("?")} className={s.photo} />
         ) : (
@@ -274,11 +293,24 @@ function Catalogo({
                   pattern: combo ? p : null,
                   wristCm,
                   earring: !!p.earring,
+                  single: !!p.single,
                 })}
             >
               Encargar
             </button>
             {!onlyPhoto && <button type="button" onClick={() => onEdit(design, p, wristCm)}>Cambiar el diseño</button>}
+            {!isSample(design) && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!(await shareLink(piecePath(path, design), design.name))) return;
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2500);
+                }}
+              >
+                {copied ? "Enlace copiado" : "Compartir"}
+              </button>
+            )}
           </div>
         </div>
         {designs.length > 1 && (
@@ -312,6 +344,11 @@ function Catalogo({
                     aria-pressed={d.id === design.id}
                     onClick={() => {
                       setId(d.id);
+                      onPick(d.id);
+                      setGone(false);
+                      setCopied(false);
+                      // La dirección de arriba también queda en esta pieza, por si la copian de ahí.
+                      history.replaceState(null, "", (isSample(d) ? path : piecePath(path, d)) + location.hash);
                       setPhoto(false);
                       setCombo(0);
                       window.scrollTo({ top: 0 });
@@ -403,7 +440,7 @@ function Pedido({ asking, delivery, onClose }: { asking: Asking; delivery: strin
           }}
         >
           <h2>{asking.name}</h2>
-          <p className={s.sub}>{asking.price == null ? asking.priceText : `${asking.priceText} por ${asking.earring ? "par" : "unidad"}`}</p>
+          <p className={s.sub}>{asking.price == null ? asking.priceText : `${asking.priceText} por ${asking.earring ? unitLabel(asking, 1) : "unidad"}`}</p>
           {delivery && <p className={`${s.sub} ${s.delivery}`}>{delivery}</p>}
           <label>Nombre<input name="name" required maxLength={60} autoComplete="name" /></label>
           <label>Tu WhatsApp<input name="phone" type="tel" required maxLength={30} autoComplete="tel" /></label>

@@ -23,6 +23,7 @@ import {
   recolorName,
   whatsappNumber,
   type Pattern,
+  unitLabel,
 } from "@/lib/manillas/pattern";
 import { throttle } from "@/lib/throttle";
 
@@ -145,7 +146,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
   const colors = Object.keys(countBeads(pattern, wristCm)).map((c) => nameOf.get(c) ?? c);
   const message = [
     `Hola, soy ${name}. Hice el pedido #${order.number}:`,
-    `${quantity} ${pattern.earring ? (quantity === 1 ? "par" : "pares") : ""} x ${designName}`.replace("  ", " "),
+    `${quantity}${pattern.earring ? ` ${unitLabel(pattern, quantity)}` : ""} x ${designName}`,
     ...(pattern.earring ? [] : [`Muñeca: ${wristCm} cm`]),
     ...(colors.length ? [`Colores: ${colors.join(", ")}`] : []),
     ...(notes ? [`Notas: ${notes}`] : []),
@@ -164,6 +165,7 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
         design: designName,
         quantity,
         earring: !!pattern.earring,
+        single: !!pattern.single,
         wristCm,
         total: unitPrice == null ? null : unitPrice * quantity,
         notes,

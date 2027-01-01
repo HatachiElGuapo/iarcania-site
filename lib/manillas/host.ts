@@ -14,14 +14,18 @@ export const storePath = (shop: { slug: string | null } | null | undefined) => (
 // Lo que ya existe bajo /manillas: ninguna tienda puede llamarse así.
 const TAKEN = new Set(["entrar", "unirse", "clave", "pedido", "foto", "tienda", "admin"]);
 
-/** Direcciones posibles para una tienda, de la más corta a la más larga; la última lleva `tail` para no repetirse. */
-export function storeSlugs(name: string, tail: string): string[] {
-  const full = name
+/** Un nombre en letras de dirección: «José Ñ» → «jose-n». */
+export const slugify = (name: string) =>
+  name
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+
+/** Direcciones posibles para una tienda, de la más corta a la más larga; la última lleva `tail` para no repetirse. */
+export function storeSlugs(name: string, tail: string): string[] {
+  const full = slugify(name);
   return [full.split("-")[0], full, `${full || "tienda"}-${tail}`].filter((x) => x.length > 1 && !TAKEN.has(x));
 }
 
