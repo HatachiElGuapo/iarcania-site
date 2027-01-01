@@ -2,13 +2,13 @@
 /* eslint-disable @next/next/no-img-element -- fotos ya optimizadas en public/libreria */
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { bookState, cop, totalText, type Book } from "@/lib/libreria/books";
-import { BOOKS_ORDER } from "@/lib/libreria/host";
+import { STATE_TEXT, bookState, cop, totalText, type Book } from "@/lib/libreria/books";
+import { BOOKS_ORDER, bookUrl } from "@/lib/libreria/host";
+import { shareLink } from "@/lib/manillas/share";
 import s from "./libreria.module.css";
 
 const BAG = "libreria_bolsa";
 const plain = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const STATE_TEXT = { guardado: "No está a la venta", vendido: "Vendido" } as const;
 type Sent = { number: number; whatsappUrl: string | null };
 type Side = "portada" | "atras" | "firma";
 
@@ -33,16 +33,19 @@ function Photo({ book, side = "portada", mini }: { book: Book; side?: Side; mini
 
 export function Tienda({
   books,
+  startId,
   sold,
   about,
   isPreview,
 }: {
   books: Book[];
+  startId?: string; // el libro del enlace con que llegó
   sold: string[];
   about: string | null;
   isPreview: boolean;
 }) {
-  const [currentId, setCurrentId] = useState(books[0].id);
+  const [currentId, setCurrentId] = useState(startId ?? books[0].id);
+  const [copied, setCopied] = useState(false);
   const [side, setSide] = useState<Side>("portada");
   const [query, setQuery] = useState("");
   const [bag, setBag] = useState<string[]>([]);
@@ -109,6 +112,8 @@ export function Tienda({
   function open(id: string) {
     setCurrentId(id);
     setSide("portada");
+    setCopied(false);
+    history.replaceState(null, "", `?libro=${id}`); // por si copian la dirección de arriba
     detail.current?.scrollIntoView();
   }
 
@@ -163,6 +168,16 @@ export function Tienda({
               ) : (
                 <span className={s.note}>{STATE_TEXT[bookNow]}</span>
               )}
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!(await shareLink(bookUrl(location.host, book.id), book.title))) return;
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2500);
+                }}
+              >
+                {copied ? "Enlace copiado" : "Compartir"}
+              </button>
             </div>
           </div>
         </section>

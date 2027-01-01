@@ -33,7 +33,7 @@ export default function middleware(req: NextRequest, ev: NextFetchEvent) {
     if (access === "no") return new NextResponse("No encontrado", { status: 404 });
     if (access === "panel") return books(req, ev);
     if ("redirect" in access) return NextResponse.redirect(`https://${BOOKS_HOST}${access.redirect}`);
-    return NextResponse.rewrite(new URL(access.rewrite, req.url));
+    return NextResponse.rewrite(new URL(access.rewrite + req.nextUrl.search, req.url));
   }
   if (isStoreHost(req.headers.get("host"))) return store(req, ev);
   return PANEL_PATHS.test(req.nextUrl.pathname) ? panel(req, ev) : NextResponse.next();

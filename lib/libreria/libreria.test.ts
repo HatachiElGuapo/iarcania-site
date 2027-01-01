@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { BOOKS, bookState, orderMessage } from "./books";
 import { authConfig, LIBRARIAN_ROLE, SELLER_ROLE } from "../auth.config";
-import { BOOKS_LOGIN, BOOKS_ORDER, booksAccess, isBooksHost } from "./host";
+import { BOOKS_LOGIN, BOOKS_ORDER, bookUrl, booksAccess, isBooksHost } from "./host";
 import { bookNotice } from "./notice";
 import { bookstoreUserId, isLibrarian } from "./session";
 
@@ -68,4 +68,13 @@ test("el aviso trae los libros, el total y a quién escribirle", () => {
   const t = bookNotice({ number: 3, customer: "La*ura", phone: "573005550101", books, notes: null, url: "https://x.test" });
   for (const part of ["#3", "$50.000", "más lo que está por confirmar", "*Laura*", "wa.me/573005550101"]) assert.ok(t.includes(part), part);
   assert.ok(!t.includes("📝"));
+});
+
+test("cada libro tiene su enlace y la imagen de su vista previa", () => {
+  assert.equal(bookUrl("app.iarcania.com", "luna"), "https://libros.iarcania.com/?libro=luna");
+  assert.equal(bookUrl("localhost:3000", "luna"), "http://localhost:3000/libreria?libro=luna");
+  for (const b of BOOKS.filter((x) => !x.noCover)) {
+    assert.ok(existsSync(`public/libreria/${b.id}-enlace.jpg`), b.id);
+    assert.equal(booksAccess("GET", `/libreria/${b.id}-enlace.jpg`), "ok");
+  }
 });

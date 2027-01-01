@@ -884,6 +884,9 @@ hay cobro en línea; el dinero no pasa por la app.
   (migración `0064_libreria_pedidos.sql`, aditiva y a mano) y avisa por WhatsApp con el mismo
   mecanismo de las manillas (`lib/manillas/notify.ts`). Los precios salen del JSON, no del
   navegador. Pedir no aparta el libro: se marca vendido a mano en el panel.
+- Cada libro tiene su enlace, `/?libro=<id>`, con portada y precio en la vista previa de WhatsApp. Esa
+  imagen es `public/libreria/<id>-enlace.jpg`: al agregar un libro o cambiar su portada hay que correr
+  `python3 scripts/vista-previa-libros.py`.
 - No confundir con `/dashboard/libros` y `lib/db/schema/libros.ts`: es la lista personal de lectura.
 - Hay un ejemplar de cada libro: la bolsa no tiene cantidades. `keep` = se muestra, pero no se vende.
 - Precio mínimo decidido por quien vende: $25.000. Precio nulo = «Precio por confirmar»; nunca se inventa.
